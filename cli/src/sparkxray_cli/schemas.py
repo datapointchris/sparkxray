@@ -16,8 +16,10 @@ SCHEMAS_HELP = """Check a document sparkxray printed: the JSON Schemas of its do
 Examples:
 
 ```text
-sparkxray schemas list              which documents have a schema, and the command printing each
-sparkxray schemas show findings     the schema to check findings list --json against
+# which documents have a schema, and the command printing each
+sparkxray schemas list
+# the schema to check findings list --json against
+sparkxray schemas show findings
 ```
 """
 
@@ -31,8 +33,10 @@ def list_schemas(as_json: JsonOption = False) -> None:
     Examples:
 
     ```text
-    sparkxray schemas list           which documents have a schema, and the command printing each
-    sparkxray schemas list --json    each schema's name and summary, for a program
+    # which documents have a schema, and the command printing each
+    sparkxray schemas list
+    # each schema's name and summary, for a program
+    sparkxray schemas list --json
     ```
     """
     summaries = schema_summaries()
@@ -55,9 +59,12 @@ def show(
     Examples:
 
     ```text
-    sparkxray schemas show findings    the schema to check findings list --json against
-    sparkxray schemas show errors      the envelope a refusal prints on stderr under --json
-    sparkxray schemas show tables      one row of each table, as tables query --json prints it
+    # the schema to check findings list --json against
+    sparkxray schemas show findings
+    # the envelope a refusal prints on stderr under --json
+    sparkxray schemas show errors
+    # one row of each table, as tables query --json prints it
+    sparkxray schemas show tables
     ```
     """
     render.emit_json(schema_document(name))

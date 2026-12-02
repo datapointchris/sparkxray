@@ -179,11 +179,17 @@ def main(
     Examples:
 
     ```text
-    sparkxray findings list ./eventlog.zstd                     what slowed the run, costliest first
-    sparkxray findings show ./eventlog.zstd stage.task-skew:s0  one finding's evidence and its fix
-    sparkxray logs diff ./good.zstd ./slow.zstd                 why a run got slower than the last good one
-    sparkxray stages list ./eventlog.zstd --sort wall_ms -n 5   the five stages that took the most time
-    sparkxray rules show stage.task-skew                        what a rule looks for, and how to fix it
-    sparkxray capabilities show --json                          every command, rule and schema, for a program
+    # what slowed the run, costliest first
+    sparkxray findings list ./eventlog.zstd
+    # one finding's evidence and its fix
+    sparkxray findings show ./eventlog.zstd stage.task-skew:s0
+    # why a run got slower than the last good one
+    sparkxray logs diff ./good.zstd ./slow.zstd
+    # the five stages that took the most time
+    sparkxray stages list ./eventlog.zstd --sort wall_ms -n 5
+    # what a rule looks for, and how to fix it
+    sparkxray rules show stage.task-skew
+    # every command, rule and schema, for a program
+    sparkxray capabilities show --json
     ```
     """

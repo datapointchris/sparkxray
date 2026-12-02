@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Annotated
+from typing import get_args
 
 import typer
 from sparkxray.rules import Severity
@@ -43,8 +44,17 @@ ThresholdOption = Annotated[
         show_default=False,
     ),
 ]
+# A severity option shows SEVERITY rather than its choices, which overflow the option column of an
+# 80-column help screen. Its help names the levels instead, read from the type so they cannot drift.
+_SEVERITIES = get_args(Severity)
+SEVERITY_LEVELS_HELP = f'SEVERITY is {", ".join(_SEVERITIES[:-1])} or {_SEVERITIES[-1]}, lowest first.'
 FailOnOption = Annotated[
-    Severity, typer.Option('--fail-on', help='Exit 3 when a finding is at or above this severity, whether or not it is listed.')
+    Severity,
+    typer.Option(
+        '--fail-on',
+        metavar='SEVERITY',
+        help=f'Exit 3 when a finding is at or above this severity, whether or not it is listed. {SEVERITY_LEVELS_HELP}',
+    ),
 ]
 ThresholdFileOption = Annotated[
     Path | None,

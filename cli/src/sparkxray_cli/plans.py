@@ -27,8 +27,10 @@ PLANS_HELP = """See where in a query the rows, bytes and time went, and which no
 Examples:
 
 ```text
-sparkxray plans show ./eventlog.zstd 1              where SQL execution 1's rows, bytes and time went
-sparkxray plans show ./eventlog.zstd 1 --initial    the plan before AQE re-planned it
+# where SQL execution 1's rows, bytes and time went
+sparkxray plans show ./eventlog.zstd 1
+# the plan before AQE re-planned it
+sparkxray plans show ./eventlog.zstd 1 --initial
 ```
 """
 
@@ -78,10 +80,14 @@ def show(
     Examples:
 
     ```text
-    sparkxray plans show ./eventlog.zstd 1                     which node of SQL execution 1 a finding is about
-    sparkxray plans show ./eventlog.zstd 1 --initial           the plan before AQE re-planned it
-    sparkxray plans show ./eventlog.zstd 1 --plan-version 1    the plan after AQE's first re-plan
-    sparkxray plans show ./eventlog.zstd 1 --json              each metric's min, median and max per node, for a program
+    # which node of SQL execution 1 a finding is about
+    sparkxray plans show ./eventlog.zstd 1
+    # the plan before AQE re-planned it
+    sparkxray plans show ./eventlog.zstd 1 --initial
+    # the plan after AQE's first re-plan
+    sparkxray plans show ./eventlog.zstd 1 --plan-version 1
+    # each metric's min, median and max per node, for a program
+    sparkxray plans show ./eventlog.zstd 1 --json
     ```
     """
     if initial and version not in (None, 0):

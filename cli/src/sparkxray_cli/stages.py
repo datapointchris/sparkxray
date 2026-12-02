@@ -22,9 +22,12 @@ STAGES_HELP = """Find the stages that took the time, and see how evenly their ta
 Examples:
 
 ```text
-sparkxray stages list ./eventlog.zstd                     which stages took the run's time
-sparkxray stages show ./eventlog.zstd 0                   whether stage 0's tasks shared it evenly
-sparkxray tasks list ./eventlog.zstd --stage 0 -n 5       the tasks stage 0 waited on
+# which stages took the run's time
+sparkxray stages list ./eventlog.zstd
+# whether stage 0's tasks shared it evenly
+sparkxray stages show ./eventlog.zstd 0
+# the tasks stage 0 waited on
+sparkxray tasks list ./eventlog.zstd --stage 0 -n 5
 ```
 """
 
@@ -65,10 +68,14 @@ def list_stages(log: LogArgument, sort: SortOption = None, limit: LimitOption = 
     Examples:
 
     ```text
-    sparkxray stages list ./eventlog.zstd                            every stage, in the order it ran
-    sparkxray stages list ./eventlog.zstd --sort wall_ms -n 5        the five stages that took the most time
-    sparkxray stages list ./eventlog.zstd --sort wasted_core_hours   the stage that left the most cores idle first
-    sparkxray stages list ./eventlog.zstd --json                     every column, for a program
+    # every stage, in the order it ran
+    sparkxray stages list ./eventlog.zstd
+    # the five stages that took the most time
+    sparkxray stages list ./eventlog.zstd --sort wall_ms -n 5
+    # the stage that left the most cores idle first
+    sparkxray stages list ./eventlog.zstd --sort wasted_core_hours
+    # every column, for a program
+    sparkxray stages list ./eventlog.zstd --json
     ```
     """
     rows = stage_summaries(open_tables(log), sort=sort, limit=limit)
@@ -96,8 +103,10 @@ def show(
     Examples:
 
     ```text
-    sparkxray stages show ./eventlog.zstd 0          whether stage 0's slowest task ran far past its median
-    sparkxray stages show ./eventlog.zstd 0 --json   the stage and its task quantiles, for a program
+    # whether stage 0's slowest task ran far past its median
+    sparkxray stages show ./eventlog.zstd 0
+    # the stage and its task quantiles, for a program
+    sparkxray stages show ./eventlog.zstd 0 --json
     ```
     """
     detail = stage_detail(open_tables(log), stage_id)

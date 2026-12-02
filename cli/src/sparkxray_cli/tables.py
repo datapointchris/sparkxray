@@ -16,8 +16,11 @@ TABLES_HELP = """Ask the run anything with SQL over its tables, which any Parque
 Examples:
 
 ```text
-sparkxray tables list ./eventlog.zstd                                           which tables and columns a query can read
-sparkxray tables query ./eventlog.zstd "select count(*) from tasks_effective"   a question no other command answers
+# which tables and columns a query can read
+sparkxray tables list ./eventlog.zstd
+# a question no other command answers
+sparkxray tables query ./eventlog.zstd \\
+  "select count(*) from tasks_effective"
 ```
 """
 
@@ -36,8 +39,10 @@ def list_tables(log: LogArgument, as_json: JsonOption = False) -> None:
     Examples:
 
     ```text
-    sparkxray tables list ./eventlog.zstd           which tables and columns a query can read, and what each holds
-    sparkxray tables list ./eventlog.zstd --json    each table's Parquet path and columns, for a program
+    # which tables and columns a query can read, and what each holds
+    sparkxray tables list ./eventlog.zstd
+    # each table's Parquet path and columns, for a program
+    sparkxray tables list ./eventlog.zstd --json
     ```
     """
     listed = open_tables(log).listing()
@@ -69,12 +74,16 @@ def query(
     Examples:
 
     ```text
-    sparkxray tables query ./eventlog.zstd "select stage_id, max(duration_ms) from tasks_effective group by all"
-        the slowest task of each stage, counting each partition once
-    sparkxray tables query ./eventlog.zstd "select executor_id, count(*) from tasks where end_reason <> 'Success' group by all"
-        which executors failed tasks
-    sparkxray tables query ./eventlog.zstd "select count(*) from tasks_effective" --json
-        the rows as JSON, for a program
+    # the slowest task of each stage, counting each partition once
+    sparkxray tables query ./eventlog.zstd \\
+      "select stage_id, max(duration_ms) from tasks_effective group by all"
+    # which executors failed tasks
+    sparkxray tables query ./eventlog.zstd \\
+      "select executor_id, count(*) from tasks
+       where end_reason <> 'Success' group by all"
+    # the rows as JSON, for a program
+    sparkxray tables query ./eventlog.zstd --json \\
+      "select count(*) from tasks_effective"
     ```
     """
     rows = open_tables(log).rows(sql)

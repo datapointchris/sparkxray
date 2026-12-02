@@ -20,8 +20,10 @@ TASKS_HELP = """Read one stage's tasks, to find the partition or executor a stag
 Examples:
 
 ```text
-sparkxray tasks list ./eventlog.zstd --stage 0 --sort duration_ms -n 5    the five tasks stage 0 waited on longest
-sparkxray tasks list ./eventlog.zstd --stage 1                            every attempt, retries included
+# the five tasks stage 0 waited on longest
+sparkxray tasks list ./eventlog.zstd --stage 0 --sort duration_ms -n 5
+# every attempt, retries included
+sparkxray tasks list ./eventlog.zstd --stage 1
 ```
 """
 
@@ -60,9 +62,12 @@ def list_tasks(
     Examples:
 
     ```text
-    sparkxray tasks list ./eventlog.zstd --stage 0 --sort duration_ms -n 5    the five tasks stage 0 waited on longest
-    sparkxray tasks list ./eventlog.zstd --stage 1                            every attempt, retries and speculative copies included
-    sparkxray tasks list ./eventlog.zstd --stage 0 --json                     every column of the tasks table, for a program
+    # the five tasks stage 0 waited on longest
+    sparkxray tasks list ./eventlog.zstd --stage 0 --sort duration_ms -n 5
+    # every attempt, retries and speculative copies included
+    sparkxray tasks list ./eventlog.zstd --stage 1
+    # every column of the tasks table, for a program
+    sparkxray tasks list ./eventlog.zstd --stage 0 --json
     ```
     """
     rows = stage_tasks(open_tables(log), stage, sort=sort, limit=limit)

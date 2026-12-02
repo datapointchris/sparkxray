@@ -18,6 +18,7 @@ from sparkxray.rules import Severity
 from sparkxray_cli import render
 from sparkxray_cli.log_opening import analyze_log
 from sparkxray_cli.log_opening import open_log
+from sparkxray_cli.shared_parameters import SEVERITY_LEVELS_HELP
 from sparkxray_cli.shared_parameters import FailOnOption
 from sparkxray_cli.shared_parameters import JsonOption
 from sparkxray_cli.shared_parameters import LimitOption
@@ -30,9 +31,12 @@ FINDINGS_HELP = """Find what slowed a run, costliest first. findings list exits 
 Examples:
 
 ```text
-sparkxray findings list ./eventlog.zstd                       what slowed the run, costliest first
-sparkxray findings show ./eventlog.zstd stage.task-skew:s0    one finding's evidence, thresholds and fix
-sparkxray findings list ./eventlog.zstd --fail-on critical    a CI step that fails on critical findings alone
+# what slowed the run, costliest first
+sparkxray findings list ./eventlog.zstd
+# one finding's evidence, thresholds and fix
+sparkxray findings show ./eventlog.zstd stage.task-skew:s0
+# a CI step that fails on critical findings alone
+sparkxray findings list ./eventlog.zstd --fail-on critical
 ```
 """
 
@@ -57,7 +61,13 @@ def list_findings(
     log: LogArgument,
     rule: RuleOption = None,
     min_severity: Annotated[
-        Severity | None, typer.Option('--min-severity', help='List only findings at or above this severity.', show_default=False)
+        Severity | None,
+        typer.Option(
+            '--min-severity',
+            metavar='SEVERITY',
+            help=f'List only findings at or above this severity. {SEVERITY_LEVELS_HELP}',
+            show_default=False,
+        ),
     ] = None,
     threshold: ThresholdOption = None,
     thresholds: ThresholdFileOption = None,
@@ -85,13 +95,20 @@ def list_findings(
     Examples:
 
     ```text
-    sparkxray findings list ./eventlog.zstd                                       what slowed the run, costliest first
-    sparkxray findings list ./eventlog.zstd --min-severity high                   only what needs fixing first
-    sparkxray findings list ./eventlog.zstd --rule stage.task-skew                whether one problem came back
-    sparkxray findings list ./eventlog.zstd --threshold stage.task-skew.ratio=8   judge skew more leniently for this job
-    sparkxray findings list ./eventlog.zstd --thresholds thresholds.toml          judge by the thresholds kept beside the job
-    sparkxray findings list ./eventlog.zstd --fail-on critical                    a CI step that fails on critical findings alone
-    sparkxray findings list ./eventlog.zstd --json                                every finding and the gate, for a program
+    # what slowed the run, costliest first
+    sparkxray findings list ./eventlog.zstd
+    # only what needs fixing first
+    sparkxray findings list ./eventlog.zstd --min-severity high
+    # whether one problem came back
+    sparkxray findings list ./eventlog.zstd --rule stage.task-skew
+    # judge skew more leniently for this job
+    sparkxray findings list ./eventlog.zstd --threshold stage.task-skew.ratio=8
+    # judge by the thresholds kept beside the job
+    sparkxray findings list ./eventlog.zstd --thresholds thresholds.toml
+    # a CI step that fails on critical findings alone
+    sparkxray findings list ./eventlog.zstd --fail-on critical
+    # every finding and the gate, for a program
+    sparkxray findings list ./eventlog.zstd --json
     ```
     """
     analysis = analyze_log(open_log(log), rule, threshold, thresholds)
@@ -144,8 +161,10 @@ def show(
     Examples:
 
     ```text
-    sparkxray findings show ./eventlog.zstd stage.task-skew:s0          its evidence, thresholds and how to fix it
-    sparkxray findings show ./eventlog.zstd stage.task-skew:s0 --json   the same, for a program
+    # its evidence, thresholds and how to fix it
+    sparkxray findings show ./eventlog.zstd stage.task-skew:s0
+    # the same, for a program
+    sparkxray findings show ./eventlog.zstd stage.task-skew:s0 --json
     ```
     """
     finding = analyze_log(open_log(log), None, threshold, thresholds).finding(finding_id)

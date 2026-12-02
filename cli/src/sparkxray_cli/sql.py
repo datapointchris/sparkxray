@@ -23,9 +23,12 @@ To run SQL of your own, use tables query.
 Examples:
 
 ```text
-sparkxray sql list ./eventlog.zstd        which query or action took the run's time
-sparkxray sql show ./eventlog.zstd 1      its jobs, its operators, and what AQE changed in it
-sparkxray plans show ./eventlog.zstd 1    its plan as a tree, with each node's numbers
+# which query or action took the run's time
+sparkxray sql list ./eventlog.zstd
+# its jobs, its operators, and what AQE changed in it
+sparkxray sql show ./eventlog.zstd 1
+# its plan as a tree, with each node's numbers
+sparkxray plans show ./eventlog.zstd 1
 ```
 """
 
@@ -83,9 +86,12 @@ def list_executions(log: LogArgument, limit: LimitOption = None, as_json: JsonOp
     Examples:
 
     ```text
-    sparkxray sql list ./eventlog.zstd           which query or action took the run's time
-    sparkxray sql list ./eventlog.zstd -n 3      the first three, as they ran
-    sparkxray sql list ./eventlog.zstd --json    every execution's numbers, for a program
+    # which query or action took the run's time
+    sparkxray sql list ./eventlog.zstd
+    # the first three, as they ran
+    sparkxray sql list ./eventlog.zstd -n 3
+    # every execution's numbers, for a program
+    sparkxray sql list ./eventlog.zstd --json
     ```
     """
     rows = sql_summaries(open_tables(log), limit=limit)
@@ -118,8 +124,10 @@ def show(
     Examples:
 
     ```text
-    sparkxray sql show ./eventlog.zstd 1           its jobs, its operators, and the joins and reads AQE changed
-    sparkxray sql show ./eventlog.zstd 1 --json    the same, for a program
+    # its jobs, its operators, and the joins and reads AQE changed
+    sparkxray sql show ./eventlog.zstd 1
+    # the same, for a program
+    sparkxray sql show ./eventlog.zstd 1 --json
     ```
     """
     detail = sql_detail(open_tables(log), execution_id)

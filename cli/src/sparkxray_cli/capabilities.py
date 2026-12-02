@@ -16,8 +16,10 @@ CAPABILITIES_HELP = """What a program or an agent can call: every command, rule,
 Examples:
 
 ```text
-sparkxray capabilities show --json    everything a program can call, read before driving sparkxray
-sparkxray capabilities show           every command and what it does, to scan by eye
+# everything a program can call, read before driving sparkxray
+sparkxray capabilities show --json
+# every command and what it does, to scan by eye
+sparkxray capabilities show
 ```
 """
 
@@ -34,8 +36,10 @@ def show(ctx: typer.Context, as_json: JsonOption = False) -> None:
     Examples:
 
     ```text
-    sparkxray capabilities show --json    every command's flags and exit codes, every rule, table and error code
-    sparkxray capabilities show           every command and what it does, to scan by eye
+    # every command's flags and exit codes, every rule, table and error code
+    sparkxray capabilities show --json
+    # every command and what it does, to scan by eye
+    sparkxray capabilities show
     ```
     """
     held = capabilities(command_surface(ctx))

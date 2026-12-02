@@ -23,9 +23,12 @@ EXECUTORS_HELP = """See whether the run had more executors than work, which ones
 Examples:
 
 ```text
-sparkxray executors list ./eventlog.zstd                         which executors sat idle or failed tasks
-sparkxray executors simulate ./eventlog.zstd                     whether more or fewer executors would pay off
-sparkxray executors simulate ./eventlog.zstd --executors 2..8    the run at each count from 2 to 8
+# which executors sat idle or failed tasks
+sparkxray executors list ./eventlog.zstd
+# whether more or fewer executors would pay off
+sparkxray executors simulate ./eventlog.zstd
+# the run at each count from 2 to 8
+sparkxray executors simulate ./eventlog.zstd --executors 2..8
 ```
 """
 
@@ -100,8 +103,10 @@ def list_executors(log: LogArgument, limit: LimitOption = None, as_json: JsonOpt
     Examples:
 
     ```text
-    sparkxray executors list ./eventlog.zstd           which executors sat idle, failed tasks or were removed
-    sparkxray executors list ./eventlog.zstd --json    every executor's numbers, for a program
+    # which executors sat idle, failed tasks or were removed
+    sparkxray executors list ./eventlog.zstd
+    # every executor's numbers, for a program
+    sparkxray executors list ./eventlog.zstd --json
     ```
     """
     rows = executor_summaries(open_tables(log), limit=limit)
@@ -160,10 +165,14 @@ def simulate_executors(
     Examples:
 
     ```text
-    sparkxray executors simulate ./eventlog.zstd                                whether more or fewer executors would pay off
-    sparkxray executors simulate ./eventlog.zstd --executors 2..8               the run at each count from 2 to 8
-    sparkxray executors simulate ./eventlog.zstd --executors 4,8 --cores 4      the run on bigger executors
-    sparkxray executors simulate ./eventlog.zstd --json                         the curve and reference times, for a program
+    # whether more or fewer executors would pay off
+    sparkxray executors simulate ./eventlog.zstd
+    # the run at each count from 2 to 8
+    sparkxray executors simulate ./eventlog.zstd --executors 2..8
+    # the run on bigger executors
+    sparkxray executors simulate ./eventlog.zstd --executors 4,8 --cores 4
+    # the curve and reference times, for a program
+    sparkxray executors simulate ./eventlog.zstd --json
     ```
     """
     simulation = simulate(open_log(log), executors=executors, cores=cores)

@@ -17,8 +17,10 @@ METRICS_HELP = """Look up what a table column or a plan metric means, and its un
 Examples:
 
 ```text
-sparkxray metrics show "spill size"    what a plan node's number means before trusting it
-sparkxray metrics list                 every metric with a unit, table by table
+# what a plan node's number means before trusting it
+sparkxray metrics show "spill size"
+# every metric with a unit, table by table
+sparkxray metrics list
 ```
 """
 
@@ -40,8 +42,10 @@ def list_metrics(as_json: JsonOption = False) -> None:
     Examples:
 
     ```text
-    sparkxray metrics list           every metric's unit in sparkxray and in Spark, to scan by eye
-    sparkxray metrics list --json    every entry with its Spark fields and source, for a program
+    # every metric's unit in sparkxray and in Spark, to scan by eye
+    sparkxray metrics list
+    # every entry with its Spark fields and source, for a program
+    sparkxray metrics list --json
     ```
     """
     entries = metric_glossary()
@@ -77,9 +81,12 @@ def show(
     Examples:
 
     ```text
-    sparkxray metrics show "spill size"            what a plan node's spill size counts
-    sparkxray metrics show tasks.duration_ms       one table's column, and the Spark fields it reads
-    sparkxray metrics show "Executor CPU Time"     where a Spark field shows up, and its unit there
+    # what a plan node's spill size counts
+    sparkxray metrics show "spill size"
+    # one table's column, and the Spark fields it reads
+    sparkxray metrics show tasks.duration_ms
+    # where a Spark field shows up, and its unit there
+    sparkxray metrics show "Executor CPU Time"
     ```
     """
     entries = metric_entries(name)

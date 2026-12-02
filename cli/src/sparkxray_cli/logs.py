@@ -21,6 +21,7 @@ from sparkxray_cli.log_opening import open_log
 from sparkxray_cli.log_opening import open_tables
 from sparkxray_cli.log_opening import tables_of
 from sparkxray_cli.shared_parameters import LOG_HELP
+from sparkxray_cli.shared_parameters import SEVERITY_LEVELS_HELP
 from sparkxray_cli.shared_parameters import JsonOption
 from sparkxray_cli.shared_parameters import LimitOption
 from sparkxray_cli.shared_parameters import LogArgument
@@ -32,10 +33,14 @@ LOGS_HELP = """Diff two runs of one job, list and show the logs the cache holds,
 Examples:
 
 ```text
-sparkxray logs diff ./good.zstd ./slow.zstd                      why a run got slower than the last good one
-sparkxray logs list                                              the logs already read, by the app id that opens each
-sparkxray logs show ./eventlog.zstd                              what a log holds, and what it was written without
-sparkxray logs ingest ./eventlog.zstd --driver-log driver.log    join a driver's log, so the rules read it
+# why a run got slower than the last good one
+sparkxray logs diff ./good.zstd ./slow.zstd
+# the logs already read, by the app id that opens each
+sparkxray logs list
+# what a log holds, and what it was written without
+sparkxray logs show ./eventlog.zstd
+# join a driver's log, so the rules read it
+sparkxray logs ingest ./eventlog.zstd --driver-log driver.log
 ```
 """
 
@@ -120,9 +125,12 @@ def ingest(
     Examples:
 
     ```text
-    sparkxray logs ingest ./eventlog.zstd                             read a log ahead of time, and print where its tables are
-    sparkxray logs ingest ./eventlog.zstd --driver-log driver.log     join a driver's structured log, so the driver rules run
-    sparkxray logs ingest ./eventlog.zstd --json                      the cached log and what was joined, for a program
+    # read a log ahead of time, and print where its tables are
+    sparkxray logs ingest ./eventlog.zstd
+    # join a driver's structured log, so the driver rules run
+    sparkxray logs ingest ./eventlog.zstd --driver-log driver.log
+    # the cached log and what was joined, for a program
+    sparkxray logs ingest ./eventlog.zstd --json
     ```
     """
     opened = open_log(log, app=app_id)
@@ -148,9 +156,12 @@ def list_logs(limit: LimitOption = None, as_json: JsonOption = False) -> None:
     Examples:
 
     ```text
-    sparkxray logs list           the logs already read, to open one again by its app id
-    sparkxray logs list -n 5      the five read most recently
-    sparkxray logs list --json    every cached log and where it was read from, for a program
+    # the logs already read, to open one again by its app id
+    sparkxray logs list
+    # the five read most recently
+    sparkxray logs list -n 5
+    # every cached log and where it was read from, for a program
+    sparkxray logs list --json
     ```
     """
     logs = cached_logs(limit=limit)
@@ -170,8 +181,10 @@ def show(log: LogArgument, as_json: JsonOption = False) -> None:
     Examples:
 
     ```text
-    sparkxray logs show ./eventlog.zstd           which app, Spark version and files, and what the log lacks
-    sparkxray logs show ./eventlog.zstd --json    the application and its manifest, for a program
+    # which app, Spark version and files, and what the log lacks
+    sparkxray logs show ./eventlog.zstd
+    # the application and its manifest, for a program
+    sparkxray logs show ./eventlog.zstd --json
     ```
     """
     detail = application_detail(open_tables(log))
@@ -226,7 +239,10 @@ def diff(
         Severity | None,
         typer.Option(
             '--fail-on',
-            help='Exit 3 when a finding of LOG_B is at or above this severity, and is new or was below it in LOG_A.',
+            metavar='SEVERITY',
+            help=(
+                f'Exit 3 when a finding of LOG_B is at or above this severity, and is new or was below it in LOG_A. {SEVERITY_LEVELS_HELP}'
+            ),
             show_default=False,
         ),
     ] = None,
@@ -251,10 +267,14 @@ def diff(
     Examples:
 
     ```text
-    sparkxray logs diff ./good.zstd ./slow.zstd                                 why the slow run took longer than the good one
-    sparkxray logs diff ./good.zstd ./slow.zstd --fail-on high                  a CI step that fails on a new high finding
-    sparkxray logs diff ./good.zstd ./slow.zstd --ignore-config 'spark.app.*'   leave out settings that differ every run
-    sparkxray logs diff ./good.zstd ./slow.zstd --json                          every pair, setting and finding, for a program
+    # why the slow run took longer than the good one
+    sparkxray logs diff ./good.zstd ./slow.zstd
+    # a CI step that fails on a new high finding
+    sparkxray logs diff ./good.zstd ./slow.zstd --fail-on high
+    # leave out settings that differ every run
+    sparkxray logs diff ./good.zstd ./slow.zstd --ignore-config 'spark.app.*'
+    # every pair, setting and finding, for a program
+    sparkxray logs diff ./good.zstd ./slow.zstd --json
     ```
     """
     opened_a, opened_b = open_log(log_a), open_log(log_b)

@@ -26,8 +26,10 @@ stages, plans and settings. It gates as findings list does.
 Examples:
 
 ```text
-sparkxray reports write ./eventlog.zstd --out report.md    a report to attach to a ticket
-sparkxray reports write ./eventlog.zstd                    the same report on stdout, to read now
+# a report to attach to a ticket
+sparkxray reports write ./eventlog.zstd --out report.md
+# the same report on stdout, to read now
+sparkxray reports write ./eventlog.zstd
 ```
 """
 
@@ -68,10 +70,14 @@ def write(
     Examples:
 
     ```text
-    sparkxray reports write ./eventlog.zstd --out report.md                      a report to attach to a ticket
-    sparkxray reports write ./eventlog.zstd                                      the same report on stdout, to read now
-    sparkxray reports write ./eventlog.zstd --format json --out report.json      the run and its findings, to keep and diff
-    sparkxray reports write ./eventlog.zstd --out report.md --fail-on critical   a CI step that keeps the report and fails on critical
+    # a report to attach to a ticket
+    sparkxray reports write ./eventlog.zstd --out report.md
+    # the same report on stdout, to read now
+    sparkxray reports write ./eventlog.zstd
+    # the run and its findings, to keep and diff
+    sparkxray reports write ./eventlog.zstd --format json --out report.json
+    # a CI step that keeps the report and fails on critical
+    sparkxray reports write ./eventlog.zstd --out report.md --fail-on critical
     ```
     """
     opened = open_log(log)

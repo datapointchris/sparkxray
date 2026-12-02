@@ -24,8 +24,10 @@ RULES_HELP = """Learn what each rule looks for, the thresholds it judges by, and
 Examples:
 
 ```text
-sparkxray rules show stage.task-skew    what a finding's rule looks for, and how to fix it
-sparkxray rules list                    every rule, the signals it needs and its thresholds
+# what a finding's rule looks for, and how to fix it
+sparkxray rules show stage.task-skew
+# every rule, the signals it needs and its thresholds
+sparkxray rules list
 ```
 """
 
@@ -49,8 +51,10 @@ def list_rules(as_json: JsonOption = False) -> None:
     Examples:
 
     ```text
-    sparkxray rules list           every rule, what it finds and the thresholds it judges by
-    sparkxray rules list --json    every rule with its severity ladder and docs, for a program
+    # every rule, what it finds and the thresholds it judges by
+    sparkxray rules list
+    # every rule with its severity ladder and docs, for a program
+    sparkxray rules list --json
     ```
     """
     rules = catalog()
@@ -97,9 +101,12 @@ def show(
     Examples:
 
     ```text
-    sparkxray rules show stage.task-skew                                       what it looks for, and how to fix it
-    sparkxray rules show stage.task-skew --threshold stage.task-skew.ratio=8   its lesson at the value a job overrides
-    sparkxray rules show stage.task-skew --json                                its thresholds, ladder and lesson, for a program
+    # what it looks for, and how to fix it
+    sparkxray rules show stage.task-skew
+    # its lesson at the value a job overrides
+    sparkxray rules show stage.task-skew --threshold stage.task-skew.ratio=8
+    # its thresholds, ladder and lesson, for a program
+    sparkxray rules show stage.task-skew --json
     ```
     """
     lesson = rule_lesson(rule_id, threshold_file=thresholds, threshold_flags=threshold or ())
