@@ -143,7 +143,10 @@ def speculation(events: list[Event], stage_ids: set[int]) -> list[Event]:
         )
         copies[id(original)] = [started, winner]
         next_id += 1
-    return [spliced for event in events for spliced in (event, *copies.get(id(event), ()))]
+    spliced: list[Event] = []
+    for event in events:
+        spliced += (event, *copies.get(id(event), ()))
+    return spliced
 
 
 def imbalance(events: list[Event], stage_ids: set[int]) -> list[Event]:

@@ -20,12 +20,16 @@ from sparkxray.rules.findings import ThresholdLayer
 from sparkxray.rules.rule import Rule
 from sparkxray.rules.rule import Threshold
 
-# Sizes read as Spark reads its own: `m`, `mb` and `MiB` are all 1024². Case does not matter.
-_BYTE_UNITS = {
-    '': 1,
-    'b': 1,
-    **{suffix: 1024**power for power, letter in enumerate('kmgtp', start=1) for suffix in (letter, f'{letter}b', f'{letter}ib')},
-}
+
+def _byte_units() -> dict[str, int]:
+    """Sizes read as Spark reads its own: `m`, `mb` and `MiB` are all 1024². Case does not matter."""
+    units = {'': 1, 'b': 1}
+    for power, letter in enumerate('kmgtp', start=1):
+        units.update(dict.fromkeys((letter, f'{letter}b', f'{letter}ib'), 1024**power))
+    return units
+
+
+_BYTE_UNITS = _byte_units()
 _TIME_UNITS = {'': 1, 'ms': 1, 's': 1000, 'm': 60_000, 'min': 60_000, 'h': 3_600_000, 'd': 86_400_000}
 _UNIT_SUFFIXES = {'bytes': _BYTE_UNITS, 'ms': _TIME_UNITS, 'x': {'': 1, 'x': 1}}
 _EXAMPLES = {

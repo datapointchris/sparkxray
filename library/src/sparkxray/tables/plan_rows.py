@@ -7,6 +7,7 @@ each `SQLAdaptiveExecutionUpdate` after it, in log order, as `last_plans` number
 from __future__ import annotations
 
 import dataclasses as dc
+import itertools
 import json
 from typing import Any
 
@@ -131,7 +132,7 @@ def _enclosing_sorts(numbered: tuple[NumberedNode, ...]) -> dict[int, int]:
     the task, because its input ran in another stage. So does a subquery's root.
     """
     enclosing: dict[int, int] = {}
-    children = {child for each in numbered for child in each.children}
+    children = set(itertools.chain.from_iterable(each.children for each in numbered))
     pending: list[tuple[int, int | None]] = [(each.number, None) for each in numbered if each.number not in children]
     while pending:
         number, sort = pending.pop()

@@ -34,7 +34,10 @@ def conjuncts(condition: str) -> list[str]:
     parts = split_top_level(_unwrapped(condition), ' AND ')
     if len(parts) == 1:
         return [condition.strip()]
-    return [conjunct for part in parts for conjunct in conjuncts(part)]
+    split: list[str] = []
+    for part in parts:
+        split += conjuncts(part)
+    return split
 
 
 def _unwrapped(text: str) -> str:

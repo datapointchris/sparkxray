@@ -101,10 +101,10 @@ def test_plan_node_metrics_print_as_the_history_servers_sql_tab(capture: pathlib
         ours[execution_id][name.strip(), shown] += 1
 
     served = json.loads(bytes(cramjam.zstd.decompress(capture.read_bytes())))
-    theirs = {
-        execution['id']: collections.Counter((metric['name'], metric['value']) for node in execution['nodes'] for metric in node['metrics'])
-        for execution in served
-    }
+    theirs: dict[int, collections.Counter[tuple[str, str]]] = {}
+    for execution in served:
+        metrics = itertools.chain.from_iterable(node['metrics'] for node in execution['nodes'])
+        theirs[execution['id']] = collections.Counter((metric['name'], metric['value']) for metric in metrics)
     assert ours == {execution_id: shown for execution_id, shown in theirs.items() if shown}
 
 

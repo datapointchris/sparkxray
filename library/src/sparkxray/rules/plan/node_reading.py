@@ -8,6 +8,7 @@ measured. What a node printed is read by `sparkxray.plan.node_fields`.
 from __future__ import annotations
 
 import dataclasses as dc
+import itertools
 from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -77,8 +78,9 @@ def copies_counted_elsewhere(context: RuleContext) -> dict[int | None, frozenset
         for numbered in nodes:
             if numbered.node.operator != 'InMemoryTableScan':
                 continue
-            members = frozenset(member for child in numbered.children for member in subtree(nodes, child))
-            accumulators = frozenset(ref.accumulator_id for member in members for ref in nodes[member].node.metrics)
+            members = frozenset(itertools.chain.from_iterable(subtree(nodes, child) for child in numbered.children))
+            refs = itertools.chain.from_iterable(nodes[member].node.metrics for member in members)
+            accumulators = frozenset(ref.accumulator_id for ref in refs)
             printed = (
                 tuple(nodes[child].node.subtree_hash for child in numbered.children),
                 tuple(sorted(location for member in members if (location := scan_location(nodes[member].node)) is not None)),

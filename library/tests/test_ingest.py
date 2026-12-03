@@ -3,6 +3,7 @@
 import contextlib
 import http.server
 import io
+import itertools
 import json
 import pathlib
 import threading
@@ -60,7 +61,7 @@ def _log(variant: str) -> pathlib.Path:
 def test_every_codec_decodes_to_the_lines_spark_wrote(codec: str, variant: str, tmp_path: pathlib.Path) -> None:
     log = _log(variant)
     files = rolled_files(log) if log.is_dir() else [log]
-    expected = [line for file in files for line in plain_lines(file)]
+    expected = list(itertools.chain.from_iterable(plain_lines(file) for file in files))
     if codec == 'none':
         # A plain log is committed zstd'd, so the plain file is written out here.
         log = tmp_path / log.name.removesuffix('.zstd')

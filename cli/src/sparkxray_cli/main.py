@@ -82,7 +82,8 @@ def _command_line_error(error: UsageError) -> CommandLineError:
     elif isinstance(error, NoSuchOption):
         field = error.option_name
         if context is not None:
-            valid = sorted(name for parameter in context.command.params for name in parameter.opts if name.startswith('--'))
+            names = itertools.chain.from_iterable(parameter.opts for parameter in context.command.params)
+            valid = sorted(name for name in names if name.startswith('--'))
     elif context is not None and (list_commands := getattr(context.command, 'list_commands', None)) is not None:
         field = 'command'
         valid = list_commands(context)

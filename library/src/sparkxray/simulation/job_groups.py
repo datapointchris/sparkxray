@@ -10,6 +10,7 @@ execution's steps keep their order inside that replay.
 from __future__ import annotations
 
 import dataclasses as dc
+import itertools
 from collections.abc import Iterable
 
 
@@ -44,7 +45,7 @@ class JobStep:
 
     @property
     def stage_ids(self) -> frozenset[int]:
-        return frozenset(stage_id for job in self.jobs for stage_id in job.stage_ids)
+        return frozenset(itertools.chain.from_iterable(job.stage_ids for job in self.jobs))
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -59,7 +60,8 @@ class JobGroup:
 
     @property
     def jobs(self) -> tuple[JobSpan, ...]:
-        return tuple(sorted((job for sequence in self.sequences for step in sequence for job in step.jobs), key=lambda job: job.job_id))
+        steps = itertools.chain.from_iterable(self.sequences)
+        return tuple(sorted(itertools.chain.from_iterable(step.jobs for step in steps), key=lambda job: job.job_id))
 
     @property
     def start_epoch_ms(self) -> int:
@@ -75,7 +77,7 @@ class JobGroup:
 
     @property
     def stage_ids(self) -> frozenset[int]:
-        return frozenset(stage_id for job in self.jobs for stage_id in job.stage_ids)
+        return frozenset(itertools.chain.from_iterable(job.stage_ids for job in self.jobs))
 
 
 def group_jobs(jobs: Iterable[JobSpan]) -> tuple[tuple[JobGroup, ...], int]:

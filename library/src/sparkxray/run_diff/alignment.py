@@ -16,6 +16,7 @@ Spark's call site, and then by order.
 from __future__ import annotations
 
 import dataclasses as dc
+import itertools
 from collections import defaultdict
 from collections.abc import Callable
 from collections.abc import Hashable
@@ -92,8 +93,8 @@ def align_stages(a: RunFacts, b: RunFacts, executions: Alignment[ExecutionMatch]
     outside_passes: list[tuple[StageMatch, _Key, _Key]] = [('name', _name, _name)]
     outside = _in_passes(a_stages.pop(None, []), b_stages.pop(None, []), outside_passes)
     paired += outside.paired
-    only_a += outside.only_a + tuple(stage for stages in a_stages.values() for stage in stages)
-    only_b += outside.only_b + tuple(stage for stages in b_stages.values() for stage in stages)
+    only_a += outside.only_a + tuple(itertools.chain.from_iterable(a_stages.values()))
+    only_b += outside.only_b + tuple(itertools.chain.from_iterable(b_stages.values()))
     return Alignment(
         tuple(sorted(paired, key=lambda pair: pair.b['stage_id'])),
         tuple(sorted(only_a, key=lambda row: row['stage_id'])),

@@ -303,7 +303,10 @@ def build_report(log: EventLog, analysis: Analysis | None = None, fail_on: Sever
         )
         changes = sql_detail(tables, execution_id).aqe_changes if execution['plan_version_count'] > 1 else None
         executions.append(SqlSummary(execution, dict(sorted(modified.get(execution_id, {}).items())), about, changes, plan))
-    named = {key for finding in found.findings for step in finding.remediation for key in _SETTING_KEY.findall(step)}
+    named: set[str] = set()
+    for finding in found.findings:
+        for step in finding.remediation:
+            named.update(_SETTING_KEY.findall(step))
     keys = set(READ_BY_RULES) | named
     recorded = dict(tables.query(_CONFIG_SQL, {'keys': sorted(keys)}).fetchall())
     source = ingest.source

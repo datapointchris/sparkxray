@@ -7,6 +7,7 @@ alike. Each repeat is confirmed by the raw locations its scans read.
 from __future__ import annotations
 
 import dataclasses as dc
+import itertools
 from collections.abc import Iterator
 from collections.abc import Sequence
 from typing import Any
@@ -210,7 +211,7 @@ def _repeated_subtree(context: RuleContext) -> Iterator[dict[str, Any]]:
     for execution_id, nodes in context.numbered.items():
         final = context.plans[execution_id].is_final
         repeats = repeated_subtrees(nodes, skipped=elsewhere.get(execution_id, frozenset()), min_occurrences=occurrences, min_nodes=size)
-        exchange_roots = {root for repeat in _exchange_rooted(repeats, nodes) for root in repeat.roots}
+        exchange_roots = set(itertools.chain.from_iterable(repeat.roots for repeat in _exchange_rooted(repeats, nodes)))
         for repeat in widest(repeats):
             # A repeated exchange is plan.missed-exchange-reuse's, and in a plan AQE has not finished it may still be reused.
             if any(exchange_roots.intersection(members) for members in repeat.members):
@@ -345,7 +346,8 @@ def _reused_later(plan: Plan, nodes: Sequence[NumberedNode], skipped: frozenset[
     if plan.is_final:
         return frozenset()
     repeats = _exchange_rooted(repeated_subtrees(nodes, skipped=skipped, min_occurrences=2, min_nodes=2), nodes)
-    return frozenset(member for repeat in repeats for members in repeat.members[1:] for member in members)
+    later_copies = itertools.chain.from_iterable(repeat.members[1:] for repeat in repeats)
+    return frozenset(itertools.chain.from_iterable(later_copies))
 
 
 _REPEATED_SCAN_LESSON = """\

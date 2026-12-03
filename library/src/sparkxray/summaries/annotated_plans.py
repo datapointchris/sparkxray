@@ -11,6 +11,7 @@ version places them on nodes.
 from __future__ import annotations
 
 import dataclasses as dc
+import itertools
 from collections.abc import Iterable
 from typing import Any
 
@@ -343,7 +344,7 @@ class AnnotatedPlan:
 
     def unplaced_findings(self) -> tuple[Finding, ...]:
         """The findings no node lists: about the whole execution or one of its stages, or naming a node of another version."""
-        placed = {finding_id for node in self.nodes for finding_id in node.finding_ids}
+        placed = set(itertools.chain.from_iterable(node.finding_ids for node in self.nodes))
         return tuple(finding for finding in self.findings if finding.finding_id not in placed)
 
     def to_json(self) -> dict[str, Any]:
