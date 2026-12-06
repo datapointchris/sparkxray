@@ -30,32 +30,21 @@ UNIT_SUFFIXES = ('_ms', '_ns', '_bytes', '_records', '_rows', '_count', '_share'
 # The key of `findings.parquet`'s metadata that holds the analysis document, its findings left out.
 ANALYSIS_METADATA_KEY = 'sparkxray.analysis'
 FINDINGS_TABLE_DESCRIPTION = "The last analysis's findings, one row each, with their evidence and thresholds as JSON text."
-# `findings.parquet`'s columns and their DuckDB types: a finding's fields, with its scope's ids as columns of their own.
-FINDINGS_PARQUET_COLUMNS: tuple[tuple[str, str], ...] = (
-    ('schema_version', 'BIGINT'),
-    ('finding_id', 'VARCHAR'),
-    ('rule_id', 'VARCHAR'),
-    ('rule_version', 'BIGINT'),
-    ('severity', 'VARCHAR'),
-    ('base_severity', 'VARCHAR'),
-    ('title', 'VARCHAR'),
-    ('app_id', 'VARCHAR'),
-    ('sql_execution_id', 'BIGINT'),
-    ('plan_node_id', 'BIGINT'),
-    ('plan_node_label', 'VARCHAR'),
-    ('stage_id', 'BIGINT'),
-    ('stage_attempt', 'BIGINT'),
-    ('job_id', 'BIGINT'),
-    ('executor_id', 'VARCHAR'),
-    ('worst_task_ids', 'BIGINT[]'),
-    ('evidence', 'VARCHAR'),
-    ('thresholds', 'VARCHAR'),
-    ('impact_seconds', 'DOUBLE'),
-    ('confidence', 'VARCHAR'),
-    ('confidence_reason', 'VARCHAR'),
-    ('remediation', 'VARCHAR[]'),
-    ('docs', 'VARCHAR[]'),
-)
+# The DuckDB type `findings.parquet` stores for each annotation a `Finding` or `FindingScope` field carries.
+# `evidence` and `thresholds` are written as JSON text. A field whose annotation is missing here fails the import.
+_DUCKDB_TYPES = {
+    'int': 'BIGINT',
+    'int | None': 'BIGINT',
+    'float | None': 'DOUBLE',
+    'str': 'VARCHAR',
+    'str | None': 'VARCHAR',
+    'Severity': 'VARCHAR',
+    'Confidence': 'VARCHAR',
+    'tuple[int, ...]': 'BIGINT[]',
+    'tuple[str, ...]': 'VARCHAR[]',
+    'Mapping[str, Evidence]': 'VARCHAR',
+    'Mapping[str, AppliedThreshold]': 'VARCHAR',
+}
 
 Evidence = bool | int | float | str | None | tuple[bool | int | float | str | None, ...]
 _LABEL_CHARACTERS = 100
@@ -183,6 +172,22 @@ class Finding:
             'remediation': list(self.remediation),
             'docs': list(self.docs),
         }
+
+
+def _findings_parquet_columns() -> tuple[tuple[str, str], ...]:
+    """A finding's fields and their DuckDB types, with `scope` replaced by its ids.
+
+    `schema_version` comes first, as `Finding.to_json` writes it.
+    """
+    columns: list[tuple[str, str]] = []
+    for field in sorted(dc.fields(Finding), key=lambda field: field.name != 'schema_version'):
+        owned = dc.fields(FindingScope) if field.name == 'scope' else (field,)
+        columns.extend((owned_field.name, _DUCKDB_TYPES[str(owned_field.type)]) for owned_field in owned)
+    return tuple(columns)
+
+
+# `findings.parquet`'s columns and their DuckDB types: a finding's fields, with its scope's ids as columns of their own.
+FINDINGS_PARQUET_COLUMNS = _findings_parquet_columns()
 
 
 def evidence_json(evidence: Mapping[str, Evidence]) -> dict[str, Any]:
