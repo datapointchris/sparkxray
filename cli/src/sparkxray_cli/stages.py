@@ -116,10 +116,11 @@ def show(
     render.print_record(detail.stage, title=f'Stage {stage_id}')
     quantiles = detail.task_quantiles
     table = render.table(title='Task metrics')
-    table.add_column('metric')
+    # A metric's name is typed back as `tasks list --sort`, so it prints whole and the values wrap instead.
+    table.add_column('metric', no_wrap=True)
     labels = [row[0] for row in quantiles.values]
     for label in labels:
-        table.add_column(label, justify='right')
+        table.add_column(label, justify='right', overflow='fold')
     for position, metric in enumerate(quantiles.columns[1:], start=1):
         table.add_row(metric, *(Text(render.shown(metric, row[position])) for row in quantiles.values))
     render.print_table(table)
