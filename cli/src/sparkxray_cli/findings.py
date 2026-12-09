@@ -235,7 +235,6 @@ def _print_findings(listed: Analysis, found: int, limit: int | None) -> None:
             for finding in listed.findings
         ],
         ('severity', 'finding_id', 'scope', 'title', 'impact_seconds'),
-        yields=('scope',),
     )
 
 

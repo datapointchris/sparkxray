@@ -84,8 +84,8 @@ sparkxray logs ingest LOG --glue-run JOB_NAME:RUN_ID --driver-log FILE   # join 
 A table prints bytes and durations as the Spark UI does, as `702.5 MiB` and `26 s`. It names each
 column as `--json` does, with spaces for underscores. `--json` prints the raw numbers, each under a
 name ending in its unit, and an empty list as `[]`. Progress and notes go to stderr, so stdout
-holds only the data. A table fits the terminal by cutting its longest text with `…`. On a narrow
-terminal each row prints as a block of field and value. `--json` prints every value whole.
+holds only the data. A table fits the width the terminal reports by wrapping its longest text
+inside its own column. On a narrow terminal each row prints as a block of field and value.
 
 A finding's severity is `info`, `low`, `medium`, `high` or `critical`. Its rule grades it, then
 moves it a step by the share of the run its stage or query took. `findings list` exits 0 when no

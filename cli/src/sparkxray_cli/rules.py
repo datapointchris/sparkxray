@@ -71,7 +71,7 @@ def list_rules(as_json: JsonOption = False) -> None:
         }
         for rule, record in ((rule, rule.to_json()) for rule in rules)
     ]
-    render.print_records(records, ('rule_id', 'finds', 'scope', 'signals', 'thresholds'), yields=('signals', 'thresholds'))
+    render.print_records(records, ('rule_id', 'finds', 'scope', 'signals', 'thresholds'))
     render.note(f'one in full: sparkxray rules show {rules[0].rule_id}')
 
 

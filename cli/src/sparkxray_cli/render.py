@@ -101,19 +101,18 @@ def print_records(
     *,
     title: str | None = None,
     numbers: Sequence[str] = (),
-    yields: Sequence[str] = (),
 ) -> None:
-    """Print mappings as a table of the named columns, numbers right-aligned, every row one line.
+    """Print mappings as a table of the named columns, numbers right-aligned, every row one line where the terminal is wide enough.
 
     A table wider than the terminal is laid out again. A number, a handle or a short one-word
-    value then keeps its width, and only its header wraps, between words. A column of longer text
-    gives up the rest of the width, and each of its cells ends in an ellipsis rather than
-    wrapping. Where that would leave a text column under `_TEXT_FLOOR` characters, each record
-    prints as its own block of field and value instead, as psql's expanded display does.
+    value then keeps its width, and only its header wraps, between words. The columns of longer
+    text share the rest of the width, the widest giving up width first, and each of their cells
+    wraps inside its own column, so every value prints whole. Where that would leave a text
+    column under `_TEXT_FLOOR` characters, each record prints as its own block of field and value
+    instead, as psql's expanded display does.
 
     `numbers` names columns whose values are numbers already shown as text, as when each row's
-    unit differs. They print as numbers do. `yields` names text columns that give up their width
-    to the other text columns in a fitted table, as a finding's scope does to its title.
+    unit differs. They print as numbers do.
 
     Every cell is a `Text`, so a bracket in a value, as in a plan's `Project [id#0L]`, prints
     as written rather than being read as a style.
@@ -124,11 +123,7 @@ def print_records(
     if not records or _natural_width(natural) <= stdout.width:
         print_table(natural)
     elif _natural_width(_records_table(columns, cells, numeric, title, 'floored')) <= stdout.width:
-        held = {column: _TEXT_FLOOR for column in yields}
-        spare = stdout.width - _natural_width(_records_table(columns, cells, numeric, title, 'fitted', held)) if yields else 0
-        if spare > 0:
-            held = {column: _TEXT_FLOOR + spare // len(yields) for column in yields}
-        print_table(_records_table(columns, cells, numeric, title, 'fitted', held))
+        print_table(_records_table(columns, cells, numeric, title, 'fitted'))
     else:
         if title:
             stdout.print(Text(title, style='bold'))
@@ -145,8 +140,8 @@ _Layout = Literal['natural', 'floored', 'fitted']
 
 
 def _cell(column: str, value: Any) -> Text:
-    """One line of a value as a person reads it."""
-    return Text(shown(column, value), style=_style(column, value), no_wrap=True, overflow='ellipsis')
+    """A value as a person reads it, which wraps only where its column does, a word longer than the column folding inside it."""
+    return Text(shown(column, value), style=_style(column, value), overflow='fold')
 
 
 def _style(column: str, value: Any) -> str:
@@ -160,9 +155,8 @@ def _records_table(
     numeric: Mapping[str, bool],
     title: str | None,
     layout: _Layout,
-    held: Mapping[str, int] | None = None,
 ) -> Table:
-    """The table in one layout. `held` caps the width of named text columns in a fitted one."""
+    """The table in one layout: every cell on one line, text columns held to `_TEXT_FLOOR`, or text columns wrapped to fit."""
     printed = table(title=title)
     for column in columns:
         justify: JustifyMethod = 'right' if numeric[column] else 'left'
@@ -175,8 +169,7 @@ def _records_table(
             width = max([len(word) for word in header(column).split()] + [cell.cell_len for cell in values])
             printed.add_column(heading, justify=justify, no_wrap=True, max_width=width)
         else:
-            cap = _TEXT_FLOOR if layout == 'floored' else (held or {}).get(column)
-            printed.add_column(heading, justify=justify, max_width=cap)
+            printed.add_column(heading, justify=justify, max_width=_TEXT_FLOOR if layout == 'floored' else None)
     for row in zip(*(cells[column] for column in columns), strict=True):
         printed.add_row(*row)
     return printed

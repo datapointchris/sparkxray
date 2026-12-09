@@ -122,7 +122,7 @@ def _print_plan(plan: AnnotatedPlan, log: str) -> None:
             if plan.version != plan.last_version
             else 'Findings on no node of this plan'
         )
-        render.print_records(records, _UNPLACED_KEYS, title=title, yields=('scope',))
+        render.print_records(records, _UNPLACED_KEYS, title=title)
         if plan.version != plan.last_version:
             render.note(f'the last plan, with these marked on its nodes: {shlex.join(command)}')
     version = [] if plan.version == plan.last_version else ['--plan-version', str(plan.version)]
