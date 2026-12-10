@@ -246,11 +246,19 @@ def print_table(printed: Table) -> None:
 
 
 def print_list(title: str, items: Sequence[str]) -> None:
-    """Print a titled bullet list and a blank line after it, nothing when it is empty."""
+    """Print a titled bullet list and a blank line after it, nothing when it is empty.
+
+    The marker has a column of its own, so an item that wraps hangs its later lines under its
+    text rather than at the margin, where they would read as items of their own.
+    """
     if items:
         stdout.print(Text(title, style='bold'))
+        bullets = Table.grid()
+        bullets.add_column(no_wrap=True)
+        bullets.add_column()
         for item in items:
-            stdout.print(Text(f'- {item}'))
+            bullets.add_row(Text('- '), Text(item, overflow='fold'))
+        stdout.print(bullets)
         stdout.print()
 
 
