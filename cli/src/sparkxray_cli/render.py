@@ -173,7 +173,9 @@ class _PathBreakingText(Text):
     ) -> Lines:
         if no_wrap or (no_wrap is None and self.no_wrap):
             return super().wrap(console, width, justify=justify, overflow=overflow, tab_size=tab_size, no_wrap=no_wrap)
-        pieces = [piece for line in self.split(allow_blank=True) for piece in line.divide(_break_offsets(line.plain, width))]
+        pieces: list[Text] = []
+        for line in self.split(allow_blank=True):
+            pieces.extend(line.divide(_break_offsets(line.plain, width)))
         broken = self.blank_copy('\n').join(pieces)
         return Text.wrap(broken, console, width, justify=justify, overflow=overflow, tab_size=tab_size, no_wrap=no_wrap)
 
