@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import itertools
 import json
+import re
 import sys
 from collections.abc import Iterator
 from collections.abc import Mapping
@@ -17,8 +18,11 @@ from typing import Any
 from typing import Literal
 
 from rich import box
+from rich.cells import cell_len
 from rich.console import Console
 from rich.console import JustifyMethod
+from rich.console import OverflowMethod
+from rich.containers import Lines
 from rich.table import Table
 from rich.text import Text
 from sparkxray import spark_ui_format
@@ -140,8 +144,50 @@ _Layout = Literal['natural', 'floored', 'fitted']
 
 
 def _cell(column: str, value: Any) -> Text:
-    """A value as a person reads it, which wraps only where its column does, a word longer than the column folding inside it."""
-    return Text(shown(column, value), style=_style(column, value), overflow='fold')
+    """A value as a person reads it, which wraps only where its column does, at a space or a path's or name's own marks."""
+    return _PathBreakingText(shown(column, value), style=_style(column, value), overflow='fold')
+
+
+# Where a cell's line may end: after spaces, a `/`, a `;`, or a `.` or `,` with no digit after it,
+# so a number such as `1024.0 MiB` or `1,024` stays whole.
+_BREAK_AFTER = re.compile(r'\s+|[/;]|[.,](?!\d)')
+
+
+class _PathBreakingText(Text):
+    """Text that wraps at a space, and inside a path, class name or rule id after a `/`, `.`, `,` or `;`.
+
+    Rich wraps only at spaces, so a long path or class name would fold wherever the column ends,
+    as `org.apache.spar` / `k.api.python`. Here such a token folds only where one piece between
+    those marks is itself wider than the column.
+    """
+
+    def wrap(
+        self,
+        console: Console,
+        width: int,
+        *,
+        justify: JustifyMethod | None = None,
+        overflow: OverflowMethod | None = None,
+        tab_size: int = 8,
+        no_wrap: bool | None = None,
+    ) -> Lines:
+        if no_wrap or (no_wrap is None and self.no_wrap):
+            return super().wrap(console, width, justify=justify, overflow=overflow, tab_size=tab_size, no_wrap=no_wrap)
+        pieces = [piece for line in self.split(allow_blank=True) for piece in line.divide(_break_offsets(line.plain, width))]
+        broken = self.blank_copy('\n').join(pieces)
+        return Text.wrap(broken, console, width, justify=justify, overflow=overflow, tab_size=tab_size, no_wrap=no_wrap)
+
+
+def _break_offsets(plain: str, width: int) -> list[int]:
+    """Where a line `width` cells wide breaks, filling each line with as many pieces between break marks as fit."""
+    offsets: list[int] = []
+    start = last = 0
+    for end in [match.end() for match in _BREAK_AFTER.finditer(plain)] + [len(plain)]:
+        if start < last < end and cell_len(plain[start:end].rstrip()) > width:
+            offsets.append(last)
+            start = last
+        last = end
+    return offsets
 
 
 def _style(column: str, value: Any) -> str:
@@ -191,7 +237,7 @@ def print_record(record: Mapping[str, Any], keys: Sequence[str] | None = None, *
     printed.add_column('value', overflow='fold')
     for key in keys or list(record):
         if key in record:
-            printed.add_row(Text(key), Text(shown(key, record[key]), style=_style(key, record[key])))
+            printed.add_row(Text(key), _cell(key, record[key]))
     print_table(printed)
 
 
