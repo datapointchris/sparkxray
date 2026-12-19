@@ -20,7 +20,7 @@ sparkxray findings list LOG                      # what slowed the run, the most
 sparkxray findings show LOG FINDING_ID           # one finding: its evidence, its thresholds and how to fix it
 sparkxray findings list LOG --fail-on critical   # a CI step: exit 3 only on a critical finding
 sparkxray reports write LOG --out report.md      # the findings and the run behind them, as Markdown
-sparkxray logs diff GOOD_LOG SLOW_LOG            # what changed in a slow run against a good run of the same job
+sparkxray logs diff LOG_A LOG_B                  # what changed in a slow run, LOG_B, against a good run of the same job, LOG_A
 sparkxray logs ingest LOG --glue-run JOB_NAME:RUN_ID --driver-log stderr.log   # join a Glue run's metrics and the driver's log
 ```
 

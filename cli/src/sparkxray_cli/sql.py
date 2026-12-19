@@ -107,7 +107,7 @@ def list_executions(log: LogArgument, limit: LimitOption = None, as_json: JsonOp
 @app.command('show', no_args_is_help=True)
 def show(
     log: LogArgument,
-    execution_id: Annotated[int, typer.Argument(metavar='ID', help='A SQL execution id, as sql list prints it.', show_default=False)],
+    execution_id: Annotated[int, typer.Argument(metavar='SQL_ID', help='A SQL execution id, as sql list prints it.', show_default=False)],
     as_json: JsonOption = False,
 ) -> None:
     """Show one SQL execution, the jobs it ran, how many of each operator its last plan holds, and what AQE changed in it.

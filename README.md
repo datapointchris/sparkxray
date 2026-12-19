@@ -67,15 +67,15 @@ Deleting that directory empties the cache.
 
 A command is `sparkxray <resource> <verb>`, and one that reads a run takes `LOG` first. `list`
 prints a set and `show` prints one. So `stages list`, then `stages show LOG 4`, then
-`tasks list LOG --stage 4` walks from the run down to one stage's tasks. `sql show LOG ID`, then
-`plans show LOG ID`, does the same for a query. `sparkxray --help` lists every resource. A
+`tasks list LOG --stage 4` walks from the run down to one stage's tasks. `sql show LOG SQL_ID`, then
+`plans show LOG SQL_ID`, does the same for a query. `sparkxray --help` lists every resource. A
 command's `--help` says what it takes, what each column means, and what it prints.
 
 Beside the findings, sparkxray does these:
 
 ```bash
 sparkxray reports write LOG --out report.md    # the findings and the run behind them, as one Markdown document
-sparkxray logs diff GOOD_LOG SLOW_LOG          # what changed in a slow run against a good run of the same job
+sparkxray logs diff LOG_A LOG_B                # what changed in a slow run, LOG_B, against a good run of the same job, LOG_A
 sparkxray executors simulate LOG               # the run's wall time at other executor counts
 sparkxray tables query LOG "SELECT ..."        # DuckDB SQL over the run's tables
 sparkxray logs ingest LOG --glue-run JOB_NAME:RUN_ID --driver-log FILE   # join a Glue run's metrics and the driver's own log

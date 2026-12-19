@@ -152,11 +152,11 @@ def main(
     Start with `sparkxray findings list ./eventlog.zstd`. It reads the log into the cache, then
     lists what slowed the run, the most wall time a fix could recover first.
 
-    Each finding has an id. `findings show LOG ID` gives its evidence and its fix, and
+    Each finding has an id. `findings show LOG FINDING_ID` gives its evidence and its fix, and
     `rules show RULE_ID` explains its rule. Where a stage took the time, read it with
     `stages show LOG STAGE_ID`, then `tasks list LOG --stage STAGE_ID`. Where a query did, read it
-    with `sql show LOG ID`, then `plans show LOG ID`. `logs diff GOOD_LOG SLOW_LOG` explains a
-    slow run against a good one.
+    with `sql show LOG SQL_ID`, then `plans show LOG SQL_ID`. `logs diff LOG_A LOG_B` explains a
+    slow run, LOG_B, against a good one, LOG_A.
 
     `findings list` exits 3 when a finding is high or worse, so it gates a CI step as it stands.
     `--fail-on` moves the bar.
