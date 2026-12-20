@@ -20,6 +20,9 @@ jobs:
   # Without these, release publishes whatever is on main, tested or not.
   validate:
     uses: ./.github/workflows/validate.yml
+    permissions:
+      actions: write
+      contents: read
 
   library-on-python-3-11:
     uses: ./.github/workflows/library-on-python-3.11.yml
