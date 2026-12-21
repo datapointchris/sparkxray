@@ -10,6 +10,7 @@ from sparkxray.summaries.ordering import ordered_rows
 from sparkxray.tables.registry import EXECUTOR_POOL_CTE
 from sparkxray.tables.registry import EXECUTOR_TIME_CTES
 from sparkxray.tables.registry import GC_SHARE
+from sparkxray.tables.registry import SHUFFLE_READ_BYTES
 from sparkxray.tables.registry import WALL_SHARES_SQL
 from sparkxray.tables.relations import Tables
 from sparkxray.tables.rows import Rows
@@ -39,7 +40,7 @@ WITH {EXECUTOR_TIME_CTES}, {EXECUTOR_POOL_CTE}, walls AS (
     list_sort(list(duration_ms) FILTER (WHERE duration_ms IS NOT NULL)) AS durations,
     sum(input_bytes)::BIGINT AS input_bytes,
     sum(output_bytes)::BIGINT AS output_bytes,
-    sum(coalesce(shuffle_remote_read_bytes, 0) + coalesce(shuffle_local_read_bytes, 0))::BIGINT AS shuffle_read_bytes,
+    sum({SHUFFLE_READ_BYTES})::BIGINT AS shuffle_read_bytes,
     sum(shuffle_write_bytes)::BIGINT AS shuffle_write_bytes,
     sum(memory_spilled_bytes)::BIGINT AS memory_spilled_bytes,
     sum(disk_spilled_bytes)::BIGINT AS disk_spilled_bytes,
@@ -91,10 +92,8 @@ LEFT JOIN walls USING (stage_id)
 LEFT JOIN held USING (stage_id)
 """
 
-_SHUFFLE_READ = (
-    'CASE WHEN shuffle_remote_read_bytes IS NULL AND shuffle_local_read_bytes IS NULL THEN NULL '
-    'ELSE coalesce(shuffle_remote_read_bytes, 0) + coalesce(shuffle_local_read_bytes, 0) END'
-)
+# A quantile is over the tasks that reported a shuffle read, so a task with neither field reads as null here.
+_SHUFFLE_READ = f'CASE WHEN shuffle_remote_read_bytes IS NULL AND shuffle_local_read_bytes IS NULL THEN NULL ELSE {SHUFFLE_READ_BYTES} END'
 
 # Every task metric the Stages tab summarizes. Each is a column of `tasks` but shuffle_read_bytes.
 _QUANTILE_METRICS = (

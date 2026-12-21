@@ -13,6 +13,7 @@ from sparkxray.rules.spark_settings import SPARK_RELEASE_CTE
 from sparkxray.rules.spark_settings import skew_join_enabled
 from sparkxray.rules.spark_settings import spark_settings_cte
 from sparkxray.rules.stage.statistics import STAGE_CTES
+from sparkxray.tables.registry import SHUFFLE_READ_BYTES
 
 GLUE_OBSERVABILITY = 'https://docs.aws.amazon.com/glue/latest/dg/monitor-observability.html'
 
@@ -121,7 +122,7 @@ TASK_SKEW = Rule(
 _SHUFFLE_SKEW_SQL = f"""
 WITH {STAGE_CTES}, stage_tasks AS (
   SELECT stage_id, stage_attempt, task_id, duration_ms, coalesce(shuffle_read_records, 0) AS read_records,
-    coalesce(shuffle_remote_read_bytes, 0) + coalesce(shuffle_local_read_bytes, 0) AS read_bytes
+    {SHUFFLE_READ_BYTES} AS read_bytes
   FROM tasks_effective
 ), stage_reads AS (
   SELECT stage_id, count(*) AS task_count,

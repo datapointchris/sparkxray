@@ -11,6 +11,8 @@ from sparkxray.rules.failure_reasons import blamed_stage
 from sparkxray.rules.failure_reasons import failure_line
 from sparkxray.summaries.stages import STAGE_SUMMARIES_SQL
 from sparkxray.tables.registry import RUN_SPAN_SQL
+from sparkxray.tables.registry import SHUFFLE_READ_BYTES
+from sparkxray.tables.registry import STAGE_OWNERS_SQL
 from sparkxray.tables.registry import WALL_SHARES_SQL
 from sparkxray.tables.relations import Tables
 from sparkxray.tables.rows import rows_of
@@ -47,13 +49,11 @@ FROM plan_nodes JOIN sql_executions USING (execution_id)
 WHERE plan_nodes.plan_version = sql_executions.plan_version_count - 1
 ORDER BY plan_nodes.execution_id, plan_nodes.node_id
 """
-# A stage counts toward the SQL execution of the first job listing it, which is the job that ran it. A later
-# job lists it only to skip it. Every total but the task count is over `tasks_effective`, as `stages list` takes it.
+# A stage counts toward its owner's SQL execution. Every total but the task count is over
+# `tasks_effective`, as `stages list` takes it.
 _STAGES_SQL = f"""
 WITH summaries AS ({STAGE_SUMMARIES_SQL}), owners AS (
-  SELECT stage_id, arg_min(sql_execution_id, job_id) AS execution_id
-  FROM (SELECT job_id, sql_execution_id, unnest(stage_ids) AS stage_id FROM jobs)
-  GROUP BY stage_id
+  SELECT stage_id, sql_execution_id AS execution_id FROM ({STAGE_OWNERS_SQL})
 ), effective AS (
   SELECT stage_id,
     sum(executor_run_time_ms)::BIGINT AS executor_run_time_ms,
@@ -62,7 +62,7 @@ WITH summaries AS ({STAGE_SUMMARIES_SQL}), owners AS (
     sum(output_records)::BIGINT AS output_records,
     sum(shuffle_read_records)::BIGINT AS shuffle_read_records,
     sum(shuffle_write_records)::BIGINT AS shuffle_write_records,
-    list_sort(list(coalesce(shuffle_remote_read_bytes, 0) + coalesce(shuffle_local_read_bytes, 0))) AS shuffle_reads
+    list_sort(list({SHUFFLE_READ_BYTES})) AS shuffle_reads
   FROM tasks_effective GROUP BY stage_id
 )
 SELECT summaries.stage_id, summaries.name, owners.execution_id, summaries.status = 'complete' AS finished,

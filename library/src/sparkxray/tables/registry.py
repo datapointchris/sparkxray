@@ -1080,6 +1080,18 @@ FROM walls, run
 WHERE walls.wall_ms IS NOT NULL
 """
 
+# A task's shuffle read: the bytes it fetched from other executors and those it read from its own.
+# Either is null where the task read none that way.
+SHUFFLE_READ_BYTES = 'coalesce(shuffle_remote_read_bytes, 0) + coalesce(shuffle_local_read_bytes, 0)'
+
+# Each stage's owner: the first job listing it, which is the job that ran it, and that job's SQL
+# execution. A later job lists the stage only to skip it.
+STAGE_OWNERS_SQL = """
+SELECT stage_id, min(job_id) AS job_id, arg_min(sql_execution_id, job_id) AS sql_execution_id
+FROM (SELECT job_id, sql_execution_id, unnest(stage_ids) AS stage_id FROM jobs)
+GROUP BY stage_id
+"""
+
 # Each name suffix that declares a unit, and the unit. An instant's suffix comes before a duration's,
 # because `_epoch_ms` also ends in `_ms`.
 SUFFIX_UNITS: tuple[tuple[str, str], ...] = (

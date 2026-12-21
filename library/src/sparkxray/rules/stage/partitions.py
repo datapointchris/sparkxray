@@ -13,6 +13,7 @@ from sparkxray.rules.spark_settings import ADVISORY_PARTITION_BYTES
 from sparkxray.rules.stage.skew import rows_outside_skewed_stages
 from sparkxray.rules.stage.statistics import SLOTS
 from sparkxray.rules.stage.statistics import STAGE_CTES
+from sparkxray.tables.registry import SHUFFLE_READ_BYTES
 
 _GIB = 1073741824
 _TUNING_DOCS = 'https://spark.apache.org/docs/latest/sql-performance-tuning.html#coalescing-post-shuffle-partitions'
@@ -23,8 +24,7 @@ WITH {STAGE_CTES}, sized AS (
   FROM stage_statistics
 ), worst AS (
   SELECT stage_id, list(task_id ORDER BY greatest(
-      coalesce(shuffle_remote_read_bytes, 0) + coalesce(shuffle_local_read_bytes, 0),
-      input_bytes, output_bytes, shuffle_write_bytes) DESC, task_id)[1:5] AS worst_task_ids
+      {SHUFFLE_READ_BYTES}, input_bytes, output_bytes, shuffle_write_bytes) DESC, task_id)[1:5] AS worst_task_ids
   FROM tasks_effective GROUP BY stage_id
 )
 SELECT sized.stage_id, sized.stage_attempt, stage_owners.job_id, stage_owners.sql_execution_id, worst.worst_task_ids,
