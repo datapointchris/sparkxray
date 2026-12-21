@@ -1080,8 +1080,9 @@ FROM walls, run
 WHERE walls.wall_ms IS NOT NULL
 """
 
-# An instant's suffix comes before a duration's, because `_epoch_ms` also ends in `_ms`.
-_SUFFIX_UNITS = (
+# Each name suffix that declares a unit, and the unit. An instant's suffix comes before a duration's,
+# because `_epoch_ms` also ends in `_ms`.
+SUFFIX_UNITS: tuple[tuple[str, str], ...] = (
     ('_epoch_ms', 'epoch_ms'),
     ('_ms', 'ms'),
     ('_ns', 'ns'),
@@ -1099,4 +1100,4 @@ _SUFFIX_UNITS = (
 
 def column_unit(name: str) -> str | None:
     """The unit a column's name ends in: `epoch_ms` for an instant, `ms` for a duration, and so on. None where it names none."""
-    return next((unit for suffix, unit in _SUFFIX_UNITS if name.endswith(suffix)), None)
+    return next((unit for suffix, unit in SUFFIX_UNITS if name.endswith(suffix)), None)

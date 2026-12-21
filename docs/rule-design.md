@@ -149,8 +149,9 @@ Either returns one mapping per finding, and the engine sorts its keys three ways
 - every other key is evidence.
 
 A numeric evidence key must end in its unit, such as `_bytes`, `_ms`, `_count` or `_share`.
-`UNIT_SUFFIXES` in `rules/findings.py` holds every one. A single id ends in `_id`, and a list of
-node or stage ids in `_ids`. The engine refuses a finding that breaks this, and the findings
+`UNIT_SUFFIXES` in `rules/findings.py` holds every one. It is read from `SUFFIX_UNITS` in
+`tables/registry.py`, the suffixes that give a column its unit, plus the two id suffixes. A
+single id ends in `_id`, and a list of node or stage ids in `_ids`. The engine refuses a finding that breaks this, and the findings
 schema does too. So a rule registered by other code is held to the same shape. A malformed rule,
 a taken id, or a finding that breaks the contract is `E-RULE-004`, naming the rule.
 

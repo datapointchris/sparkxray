@@ -19,14 +19,16 @@ from sparkxray.errors import InvalidRuleError
 from sparkxray.rules.rule import ScopeLevel
 from sparkxray.rules.rule import Severity
 from sparkxray.rules.rule import ThresholdUnit
+from sparkxray.tables.registry import SUFFIX_UNITS
 
 # A field removed or a meaning changed raises this. A field added does not.
 SCHEMA_VERSION = 1
 Confidence = Literal['high', 'medium', 'low']
 CONFIDENCES: tuple[Confidence, ...] = ('high', 'medium', 'low')
 ThresholdLayer = Literal['default', 'file', 'sdk', 'flag']
-# Every numeric evidence key ends in one of these, so a value always names its unit.
-UNIT_SUFFIXES = ('_ms', '_ns', '_bytes', '_records', '_rows', '_count', '_share', '_ratio', '_hours', '_seconds', '_percent', '_id', '_ids')
+# Every numeric evidence key ends in one of these, so a value always names its unit: a column unit's
+# suffix, or an id's.
+UNIT_SUFFIXES = (*(suffix for suffix, _unit in SUFFIX_UNITS), '_id', '_ids')
 # The key of `findings.parquet`'s metadata that holds the analysis document, its findings left out.
 ANALYSIS_METADATA_KEY = 'sparkxray.analysis'
 FINDINGS_TABLE_DESCRIPTION = "The last analysis's findings, one row each, with their evidence and thresholds as JSON text."
