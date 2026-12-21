@@ -9,6 +9,7 @@ meaning bumps `SCHEMA_VERSION`, and an added field does not.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses as dc
 import json
 import os
@@ -23,6 +24,7 @@ from typing import Literal
 from sparkxray.cache_directory import PARTIAL_MARK
 from sparkxray.cache_directory import installed_version
 from sparkxray.errors import NotInRunError
+from sparkxray.errors import ReportWriteError
 from sparkxray.ingest.event_log import EventLog
 from sparkxray.plan.aqe_changes import AqeChanges
 from sparkxray.rules.analysis import Analysis
@@ -362,10 +364,24 @@ def render_json(report: Report) -> str:
 
 
 def write_report(text: str, path: str | os.PathLike[str]) -> Path:
-    """Write a rendered report to `path`, creating its directory, and return the path. The old file goes once the new one is whole."""
+    """Write a rendered report to `path`, creating its directory, and return the path. The old file goes once the new one is whole.
+
+    A directory or file the system refuses raises `ReportWriteError`, and leaves no partial file behind.
+    """
     target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(f'{target.name}{PARTIAL_MARK}{os.getpid()}')
-    partial.write_text(text, encoding='utf-8')
-    partial.replace(target)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial.write_text(text, encoding='utf-8')
+        partial.replace(target)
+    except OSError as error:
+        with contextlib.suppress(OSError):  # a directory that refused the write may refuse the cleanup too
+            partial.unlink(missing_ok=True)
+        reason = (error.strerror or str(error)).lower()
+        refused = '' if error.filename in (None, str(partial), str(target)) else f'{error.filename}: '
+        raise ReportWriteError(
+            f'cannot write the report to {target}: {refused}{reason}',
+            field='path',
+            hint='name a file in a directory you can write',
+        ) from error
     return target

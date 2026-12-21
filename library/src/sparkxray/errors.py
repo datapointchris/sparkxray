@@ -241,6 +241,12 @@ class UnknownSchemaError(SparkxrayError):
     exit_code = 2
 
 
+class ReportWriteError(SparkxrayError):
+    code = 'E-REPORT-001'
+    raised_when = "a report's file or its directory could not be written; names the path and the system's reason"
+    exit_code = 3
+
+
 class CommandLineError(SparkxrayError):
     code = 'E-USAGE-001'
     raised_when = (

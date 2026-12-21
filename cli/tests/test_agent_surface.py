@@ -41,6 +41,21 @@ def test_a_refusal_under_json_is_one_envelope_on_stderr_naming_the_field_and_a_h
     assert (program, hinted.exit_code) == ('sparkxray', 0), hinted.stderr
 
 
+def test_a_report_the_system_refuses_to_write_is_one_envelope_on_stderr_and_leaves_no_file(tmp_path: Path) -> None:
+    runner = CliRunner(env={'XDG_CACHE_HOME': str(tmp_path / 'cache')})
+    not_a_directory = tmp_path / 'file'
+    not_a_directory.write_text('')
+    log = Path(__file__).parents[2] / 'fixtures/logs/spark-3.5.9/local-1792406949080.zstd'
+
+    result = runner.invoke(app, ['reports', 'write', str(log), '--format', 'json', '--out', str(not_a_directory / 'report.json')])
+
+    assert (result.exit_code, result.stdout) == (3, '')
+    envelope = json.loads(result.stderr)
+    jsonschema.validate(envelope, schema_document('errors'))
+    assert (envelope['error']['code'], envelope['error']['field']) == ('E-REPORT-001', 'path')
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['cache', 'file']
+
+
 def test_capabilities_hold_to_their_schema_and_carry_each_commands_flags_and_exit_codes(tmp_path: Path) -> None:
     runner = CliRunner(env={'XDG_CACHE_HOME': str(tmp_path)})
 
