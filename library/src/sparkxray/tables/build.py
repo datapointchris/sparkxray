@@ -236,7 +236,7 @@ def _build(manifest: IngestManifest, key: str, out: Path) -> None:
             connection.execute(statement)
         row_counts = {table.name: write_table(connection, table, out / f'{table.name}.parquet') for table in TABLES}
         found = connection.sql(_LACKS_SQL)
-        missing = dict(zip(found.columns, found.fetchone() or (), strict=True))
+        missing = dict(zip(found.columns, next(iter(found.limit(1).fetchall()), ()), strict=True))
         lacks = tuple(lack for lack in LACKS if missing[lack])
     finally:
         connection.close()

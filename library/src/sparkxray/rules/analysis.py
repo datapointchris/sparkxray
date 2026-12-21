@@ -221,7 +221,7 @@ def analyze(
     tables = log.tables
     plans: dict[int | None, Plan] = {execution_id: plan for execution_id, plan in tables.last_plans().items()}
     counted = tables.query(_SIGNALS_SQL)
-    held: dict[str, Any] = dict(zip(counted.columns, counted.fetchone() or (), strict=True))
+    held: dict[str, Any] = dict(zip(counted.columns, next(iter(counted.limit(1).fetchall()), ()), strict=True))
     held['whole_run'] = 'evicted_records' not in tables.manifest.lacks
     signals = frozenset(signal for signal in SIGNALS if held.get(signal) or (signal == 'plan' and plans))
     node_metrics: dict[int | None, dict[int, dict[str, float]]] = {
