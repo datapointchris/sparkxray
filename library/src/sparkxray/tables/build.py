@@ -39,6 +39,7 @@ from sparkxray.ingest import decoders
 from sparkxray.ingest.events_from_rest import EVICTED_EVENT
 from sparkxray.ingest.manifest import IngestedFile
 from sparkxray.ingest.manifest import IngestManifest
+from sparkxray.ingest.manifest import ReadCodec
 from sparkxray.tables.event_columns import EVENT_COLUMNS
 from sparkxray.tables.manifest import SCHEMA_VERSION
 from sparkxray.tables.manifest import Lack
@@ -54,7 +55,8 @@ if TYPE_CHECKING:
 # One SQLExecutionStart with a wide plan is larger than DuckDB's default object size.
 _MAXIMUM_OBJECT_SIZE = 64 << 20
 
-_COMPRESSION = {'none': 'uncompressed', 'zstd': 'zstd', 'gzip': 'gzip'}
+# DuckDB's name for each codec it reads a file in, one entry per ReadCodec.
+_COMPRESSION: dict[ReadCodec, str] = {'none': 'uncompressed', 'zstd': 'zstd', 'gzip': 'gzip'}
 
 _MALFORMED = re.compile(r'Malformed JSON in file "(?P<path>.+?)", at byte \d+ in line (?P<line>\d+): (?P<reason>[^.\n]+)')
 

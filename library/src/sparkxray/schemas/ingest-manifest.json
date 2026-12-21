@@ -23,9 +23,9 @@
           "etag": {"type": ["string", "null"], "description": "The S3 object's ETag; null for a local file."},
           "mtime_ns": {"type": ["integer", "null"], "description": "A local file's modification time in nanoseconds since the epoch; null for an S3 object."},
           "size_bytes": {"type": "integer", "minimum": 0},
-          "codec": {"enum": ["none", "zstd", "gzip", "lz4", "snappy"], "description": "The codec the file was written in."},
+          "codec": {"description": "The codec the file was written in."},
           "read_path": {"type": "string", "description": "The local file holding this file's events: the file itself, the downloaded object, or a copy of its whole lines in the cache."},
-          "read_codec": {"enum": ["none", "zstd", "gzip"], "description": "The codec read_path is compressed with."}
+          "read_codec": {"description": "The codec read_path is compressed with."}
         }
       }
     },

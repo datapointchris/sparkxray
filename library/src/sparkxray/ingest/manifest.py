@@ -10,6 +10,7 @@ import dataclasses as dc
 from collections.abc import Mapping
 from typing import Any
 from typing import Literal
+from typing import get_args
 
 from sparkxray.ingest.decoders import Codec
 from sparkxray.ingest.layouts import Layout
@@ -17,7 +18,9 @@ from sparkxray.ingest.platforms import Platform
 
 SCHEMA_VERSION = 1
 
+# The codecs DuckDB reads a file in itself. A file in another codec is read from a decoded copy.
 ReadCodec = Literal['none', 'zstd', 'gzip']
+READ_CODECS: tuple[ReadCodec, ...] = get_args(ReadCodec)
 
 
 @dc.dataclass(frozen=True, slots=True)

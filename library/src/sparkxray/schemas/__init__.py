@@ -22,6 +22,8 @@ from typing import Any
 from sparkxray.errors import UnknownSchemaError
 from sparkxray.errors import registered
 from sparkxray.errors import suggest_nearest
+from sparkxray.ingest.decoders import CODECS
+from sparkxray.ingest.manifest import READ_CODECS
 from sparkxray.rules.findings import FINDINGS_PARQUET_COLUMNS
 from sparkxray.rules.findings import FINDINGS_TABLE_DESCRIPTION
 from sparkxray.rules.findings import findings_column_descriptions
@@ -121,8 +123,10 @@ def _declared_enums() -> dict[str, tuple[tuple[tuple[str, ...], tuple[str, ...]]
     The file holds no copy of these members. The document is read with them filled in from the
     declaration, so a member added in the code is valid in the document at once.
     """
+    file = ('properties', 'files', 'items', 'properties')
     return {
         'findings': ((('$defs', 'signal'), SIGNALS),),
+        'ingest-manifest': (((*file, 'codec'), CODECS), ((*file, 'read_codec'), READ_CODECS)),
     }
 
 

@@ -14,13 +14,15 @@ import re
 from collections.abc import Sequence
 from typing import Literal
 
+from sparkxray.ingest.decoders import CODEC_MARKS
 from sparkxray.ingest.decoders import Codec
 
 # `rest_rebuild` is one file sparkxray wrote from a Spark server's REST JSON, which `history_server` reads.
 Layout = Literal['single_file', 'rolling', 'rest_rebuild']
 
-_CODEC_SUFFIXES: dict[str, Codec] = {'zstd': 'zstd', 'zst': 'zstd', 'lz4': 'lz4', 'snappy': 'snappy', 'lzf': 'lzf', 'gz': 'gzip'}
-_CODEC = r'(?:\.(?P<codec>zstd|zst|lz4|snappy|lzf|gz))?'
+_CODEC_SUFFIXES: dict[str, Codec] = {suffix: codec for codec, marks in CODEC_MARKS.items() for suffix in marks.suffixes}
+# The longest suffix first, so `zstd` is never read as `zst` and a `d`.
+_CODEC = rf'(?:\.(?P<codec>{"|".join(re.escape(suffix) for suffix in sorted(_CODEC_SUFFIXES, key=len, reverse=True))}))?'
 # Matched against a name with its `.inprogress` removed.
 _SINGLE_FILE = re.compile(rf'(?P<app>[^._][^.]*){_CODEC}')
 ROLLING_DIRECTORY = re.compile(r'eventlog_v2_(?P<app>[^.]+)')

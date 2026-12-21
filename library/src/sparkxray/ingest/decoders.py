@@ -9,19 +9,23 @@ Spark, only by a person compressing a log afterwards.
 
 from __future__ import annotations
 
+import dataclasses as dc
 import io
 import json
 import struct
 import zlib
 from collections.abc import Iterable
 from collections.abc import Iterator
+from collections.abc import Mapping
 from typing import BinaryIO
 from typing import Literal
+from typing import get_args
 
 import cramjam
 import zstandard
 
 Codec = Literal['none', 'zstd', 'gzip', 'lz4', 'snappy', 'lzf']
+CODECS: tuple[Codec, ...] = get_args(Codec)
 
 _CHUNK = 1 << 20
 
@@ -36,6 +40,28 @@ _LZ4_COMPRESSED = 0x20
 # chunks of a big-endian length and one raw snappy block.
 _SNAPPY_MAGIC = b'\x82SNAPPY\x00'
 _SNAPPY_HEADER_SIZE = 16
+
+
+@dc.dataclass(frozen=True, slots=True)
+class CodecMarks:
+    """How a file shows its codec: the suffixes its name may end in, and the bytes its content starts with.
+
+    The first suffix is the one Spark writes, which a person renaming a file is told to use. A
+    codec whose start sparkxray does not recognize has no `start`.
+    """
+
+    suffixes: tuple[str, ...]
+    start: bytes | None
+
+
+# Each codec a file may be compressed with. `.zst` and `.gz` are what the zstd and gzip tools write.
+CODEC_MARKS: Mapping[Codec, CodecMarks] = {
+    'zstd': CodecMarks(('zstd', 'zst'), b'\x28\xb5\x2f\xfd'),
+    'gzip': CodecMarks(('gz',), b'\x1f\x8b'),
+    'lz4': CodecMarks(('lz4',), _LZ4_MAGIC),
+    'snappy': CodecMarks(('snappy',), _SNAPPY_MAGIC),
+    'lzf': CodecMarks(('lzf',), None),
+}
 
 
 class StreamCut(Exception):

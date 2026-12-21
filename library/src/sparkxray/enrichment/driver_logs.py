@@ -23,13 +23,17 @@ from sparkxray.errors import NoDriverLogError
 from sparkxray.errors import NoEventLogError
 from sparkxray.errors import UnstructuredDriverLogError
 from sparkxray.ingest import decoders
+from sparkxray.ingest.manifest import READ_CODECS
 from sparkxray.ingest.manifest import ReadCodec
 
 CLOUDWATCH_SCHEME = 'cloudwatch:'
 _PROBE_BYTES = 64 << 10
 _SHOWN_CHARACTERS = 200
 _BATCH_LINES = 8192
-_STARTS: dict[bytes, ReadCodec] = {b'\x28\xb5\x2f\xfd': 'zstd', b'\x1f\x8b': 'gzip'}
+# A driver log is read in place, so only a codec DuckDB reads itself is recognized.
+_STARTS: dict[bytes, ReadCodec] = {
+    start: codec for codec in READ_CODECS if codec != 'none' and (start := decoders.CODEC_MARKS[codec].start) is not None
+}
 _LINE_SCHEMA = pa.schema([('log_file', pa.string()), ('line_number', pa.int64()), ('line', pa.string())])
 # Spark's SPARK_LOG_SCHEMA in DuckDB's types, as json_transform takes it. `ts` stays text, which the table parses.
 _RECORD_STRUCTURE = json.dumps(
