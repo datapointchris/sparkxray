@@ -51,20 +51,10 @@ _SCOPE_FIELDS = frozenset(field.name for field in dc.fields(FindingScope)) - {'a
 _MINOR_SHARE = 0.05
 _MAJOR_SHARE = 0.5
 
-_COUNTED_SIGNALS = (
-    'plan_metrics',
-    'plan_stages',
-    'tasks',
-    'executors',
-    'environment',
-    'timeline',
-    'glue_metrics',
-    'glue_insights',
-    'driver_log',
-)
 # Only explain(mode='cost') text prints the optimizer's estimates, so no event log can feed a rule reading them.
 _LOG_SIGNALS: frozenset[Signal] = frozenset(SIGNALS) - {'plan_estimates'}
-# A log rebuilt from a server's REST JSON holds displayed metric values, which no task reported.
+# Each column is named for the signal it shows the tables hold. A log rebuilt from a server's REST
+# JSON holds displayed metric values, which no task reported.
 _SIGNALS_SQL = """
 SELECT
   (SELECT count(*) FROM plan_node_metrics WHERE value_count > 0 OR total IS NOT NULL OR max IS NOT NULL) > 0 AS plan_metrics,
@@ -230,7 +220,8 @@ def analyze(
     applied = resolve_thresholds(selected, every_rule, sdk=thresholds, file=threshold_file, flags=threshold_flags)
     tables = log.tables
     plans: dict[int | None, Plan] = {execution_id: plan for execution_id, plan in tables.last_plans().items()}
-    held = dict(zip(_COUNTED_SIGNALS, tables.query(_SIGNALS_SQL).fetchall()[0], strict=True))
+    counted = tables.query(_SIGNALS_SQL)
+    held: dict[str, Any] = dict(zip(counted.columns, counted.fetchone() or (), strict=True))
     held['whole_run'] = 'evicted_records' not in tables.manifest.lacks
     signals = frozenset(signal for signal in SIGNALS if held.get(signal) or (signal == 'plan' and plans))
     node_metrics: dict[int | None, dict[int, dict[str, float]]] = {

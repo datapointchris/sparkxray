@@ -1,7 +1,6 @@
 """Rules run wherever their signals exist, fire on the fixture queries naming them, teach in four parts, and record who set thresholds."""
 
 import dataclasses as dc
-import importlib.resources
 import json
 import pathlib
 
@@ -16,10 +15,9 @@ from sparkxray.rules import Finding
 from sparkxray.rules import LessonExample
 from sparkxray.rules import analyze_plan
 from sparkxray.rules.lessons import lesson_examples
+from sparkxray.schemas import schema_document
 
-FINDINGS_SCHEMA = jsonschema.Draft202012Validator(
-    json.loads(importlib.resources.files('sparkxray').joinpath('schemas', 'findings.json').read_text())
-)
+FINDINGS_SCHEMA = jsonschema.Draft202012Validator(schema_document('findings'))
 
 
 APPLICATION_PROPERTY = 'spark.sparkxray.fixture.application'

@@ -4,8 +4,10 @@ A schema covers a document a program keeps or checks, the error envelope, or a r
 command's listing, such as `stages list --json`, has none.
 
 Every schema but `errors` and `tables` is a file in this package. Those two are built from the error
-registry and the table registry when they are read, so neither can drift from the code. A `$ref` to another document names its file, as
-`findings.json` does for the document named `findings`.
+registry and the table registry when they are read, so neither can drift from the code. A file's
+enum whose members the code declares, such as the signals, is filled in from that declaration as
+the file is read. A `$ref` to another document names its file, as `findings.json` does for the
+document named `findings`.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from sparkxray.errors import suggest_nearest
 from sparkxray.rules.findings import FINDINGS_PARQUET_COLUMNS
 from sparkxray.rules.findings import FINDINGS_TABLE_DESCRIPTION
 from sparkxray.rules.findings import findings_column_descriptions
+from sparkxray.rules.rule import SIGNALS
 from sparkxray.tables.registry import ENRICHMENT_TABLES
 from sparkxray.tables.registry import TABLES
 from sparkxray.tables.registry import TASKS_EFFECTIVE_DESCRIPTION
@@ -104,7 +107,23 @@ def schema_document(name: str) -> dict[str, Any]:
     if name in _BUILT:
         return _BUILT[name]()
     document: dict[str, Any] = json.loads(importlib.resources.files(__name__).joinpath(f'{name}.json').read_text())
+    for path, members in _declared_enums().get(name, ()):
+        schema = document
+        for key in path:
+            schema = schema[key]
+        schema['enum'] = list(members)
     return document
+
+
+def _declared_enums() -> dict[str, tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]]:
+    """Each shipped document's enums whose members the code declares, by the path to the schema holding the enum.
+
+    The file holds no copy of these members. The document is read with them filled in from the
+    declaration, so a member added in the code is valid in the document at once.
+    """
+    return {
+        'findings': ((('$defs', 'signal'), SIGNALS),),
+    }
 
 
 def schema_summaries() -> tuple[SchemaSummary, ...]:

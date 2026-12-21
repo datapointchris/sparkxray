@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Literal
+from typing import get_args
 
 from sparkxray.errors import InvalidRuleError
 from sparkxray.plan.tree import NumberedNode
@@ -34,20 +35,7 @@ Signal = Literal[
     'glue_insights',
     'driver_log',
 ]
-SIGNALS: tuple[Signal, ...] = (
-    'plan',
-    'plan_metrics',
-    'plan_stages',
-    'plan_estimates',
-    'tasks',
-    'executors',
-    'environment',
-    'timeline',
-    'whole_run',
-    'glue_metrics',
-    'glue_insights',
-    'driver_log',
-)
+SIGNALS: tuple[Signal, ...] = get_args(Signal)
 Severity = Literal['info', 'low', 'medium', 'high', 'critical']
 SEVERITIES: tuple[Severity, ...] = ('info', 'low', 'medium', 'high', 'critical')
 # What one finding of a rule is about, which decides the ids its finding_id is built from.
