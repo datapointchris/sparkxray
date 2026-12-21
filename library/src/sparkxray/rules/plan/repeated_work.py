@@ -27,16 +27,19 @@ from sparkxray.rules.rule import Rule
 from sparkxray.rules.rule import RuleContext
 from sparkxray.rules.rule import Threshold
 from sparkxray.rules.spark_settings import EXCHANGE_REUSE
+from sparkxray.rules.spark_settings import setting
+from sparkxray.rules.spark_settings import spark_settings_cte
 
 REUSABLE_EXCHANGES = frozenset({'Exchange', 'BroadcastExchange'})
 _REPEATED_SUBTREE_SOURCE = 'SparkDoctor docs/detections.md'
 _MIN_REPEATED_BYTES = Threshold('min_repeated_bytes', 128 * 2**20, 'bytes', 'proposed')
 _PLAN_ONLY = "an event log holds the physical plan without the optimizer's reasons, so two subtrees that print alike may still differ"
+# The execution's own setting, else the application's. An execution with no row reads the application's.
 _EXCHANGE_REUSE_SQL = f"""
-SELECT coalesce(
-  (SELECT modified_configs['{EXCHANGE_REUSE}'] FROM sql_executions WHERE execution_id = $execution_id),
-  (SELECT max(value) FROM environment WHERE section = 'spark' AND key = '{EXCHANGE_REUSE}')
-)
+WITH {spark_settings_cte(EXCHANGE_REUSE)}
+SELECT {setting(EXCHANGE_REUSE, 'execution.modified_configs')}
+FROM spark_settings
+LEFT JOIN (SELECT modified_configs FROM sql_executions WHERE execution_id = $execution_id) AS execution ON true
 """
 
 
@@ -122,12 +125,12 @@ def _missed_exchange_reuse(context: RuleContext) -> Iterator[dict[str, Any]]:
         # AQE reuses an exchange as it creates the stage, so a plan it has not finished shows no reuse yet.
         if not context.plans[execution_id].is_final:
             continue
-        setting = None
+        reuse_setting = None
         if context.tables is not None and execution_id is not None:
-            setting = context.tables.query(_EXCHANGE_REUSE_SQL, {'execution_id': execution_id}).fetchall()[0][0]
+            reuse_setting = context.tables.query(_EXCHANGE_REUSE_SQL, {'execution_id': execution_id}).fetchall()[0][0]
         repeats = repeated_subtrees(nodes, skipped=elsewhere.get(execution_id, frozenset()), min_occurrences=occurrences, min_nodes=size)
         for repeat in widest(_exchange_rooted(repeats, nodes)):
-            reuse_off = setting is not None and setting.strip().lower() == 'false'
+            reuse_off = reuse_setting is not None and reuse_setting.strip().lower() == 'false'
             repeated_bytes = _summed([metric(context.metrics(execution_id, root), 'data size') for root in repeat.roots[1:]])
             yield {
                 'sql_execution_id': execution_id,
@@ -142,7 +145,7 @@ def _missed_exchange_reuse(context: RuleContext) -> Iterator[dict[str, Any]]:
                 'subtree_node_count': len(repeat.members[0]),
                 'scan_locations': repeat.locations,
                 'repeated_shuffle_bytes': repeated_bytes,
-                'exchange_reuse_setting': setting,
+                'exchange_reuse_setting': reuse_setting,
             }
 
 
