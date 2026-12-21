@@ -26,7 +26,10 @@ from sparkxray.enrichment.driver_logs import driver_log_lines
 from sparkxray.errors import NoGlueMetricsError
 from sparkxray.errors import SparkxrayError
 from sparkxray.tables.build import write_table
+from sparkxray.tables.registry import DRIVER_LOG
 from sparkxray.tables.registry import ENRICHMENT_TABLES
+from sparkxray.tables.registry import GLUE_INSIGHTS
+from sparkxray.tables.registry import GLUE_METRICS
 from sparkxray.tables.registry import RUN_SPAN_SQL
 from sparkxray.tables.registry import Table
 from sparkxray.tables.relations import Tables
@@ -80,7 +83,7 @@ def enrich(
                 files = driver_log_files(driver_logs, cache=cache, scratch=Path(scratch), profile=profile, region=region)
                 connection.register('driver_log_lines', driver_log_lines(files))
                 connection.execute(f'CREATE TEMP TABLE driver_log_records AS {RECORDS_SQL}')
-                read.add('driver_log')
+                read.add(DRIVER_LOG.name)
             if glue_run is not None:
                 from sparkxray.enrichment.glue_insights import glue_insight_events  # boto3 is imported only when AWS is read
                 from sparkxray.enrichment.glue_metrics import SAMPLE_SCHEMA
@@ -97,11 +100,11 @@ def enrich(
                 if samples.num_rows == 0:
                     warnings.append(_no_metrics(glue_run, start_epoch_ms))
                 connection.register('glue_metric_samples', samples)
-                read.add('glue_metrics')
+                read.add(GLUE_METRICS.name)
                 connection.register(
                     'glue_insight_events', glue_insight_events(CloudWatchLogs(profile=profile, region=region), glue_run.run_id)
                 )
-                read.add('glue_insights')
+                read.add(GLUE_INSIGHTS.name)
             row_counts = {table.name: _replace(connection, table, tables.path) for table in ENRICHMENT_TABLES if table.name in read}
     finally:
         connection.close()

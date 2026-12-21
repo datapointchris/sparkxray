@@ -127,6 +127,7 @@ def _declared_enums() -> dict[str, tuple[tuple[tuple[str, ...], tuple[str, ...]]
     return {
         'findings': ((('$defs', 'signal'), SIGNALS),),
         'ingest-manifest': (((*file, 'codec'), CODECS), ((*file, 'read_codec'), READ_CODECS)),
+        'report': ((('properties', 'log', 'properties', 'enriched', 'items'), tuple(table.name for table in ENRICHMENT_TABLES)),),
     }
 
 

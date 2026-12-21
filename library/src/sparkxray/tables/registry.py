@@ -34,6 +34,8 @@ class Table:
     source: str
     columns: tuple[Column, ...]
     order_by: str
+    # How a report names an enrichment table where it says what was joined to the log. None for a log's own table.
+    joined_as: str | None = None
 
 
 def _columns(*specs: tuple[str, str, str, str]) -> tuple[Column, ...]:
@@ -838,8 +840,9 @@ TABLES: tuple[Table, ...] = (
 # - `glue_metric_samples`, one CloudWatch datapoint per row;
 # - `glue_insight_events`, one CloudWatch Logs event per row from the job run insights streams;
 # - `driver_log_records`, one JSON object per row from each structured log, beside the line it was on.
-_GLUE_METRICS = Table(
+GLUE_METRICS = Table(
     name='glue_metrics',
+    joined_as="Glue's metrics",
     description="Glue's observability metrics for the job run, one row per CloudWatch datapoint: a metric's statistic over one period.",
     source='SELECT * FROM glue_metric_samples',
     columns=_columns(
@@ -886,8 +889,9 @@ _GLUE_METRICS = Table(
 
 # A rule-based insight is a log4j line ending in a JSON document, and an exception analysis is text.
 _INSIGHT_JSON = "regexp_extract(message, '(?s)(\\{.*\\})', 1)"
-_GLUE_INSIGHTS = Table(
+GLUE_INSIGHTS = Table(
     name='glue_insights',
+    joined_as="Glue's job run insights",
     description="Glue's job run insights for a failed run: each event of its exception analysis and its rule-based root cause.",
     source=f'SELECT *, CASE WHEN json_valid({_INSIGHT_JSON}) THEN {_INSIGHT_JSON} END AS insight_json FROM glue_insight_events',
     columns=_columns(
@@ -924,8 +928,9 @@ _GLUE_INSIGHTS = Table(
     order_by='logged_epoch_ms, log_stream',
 )
 
-_DRIVER_LOG = Table(
+DRIVER_LOG = Table(
     name='driver_log',
+    joined_as="the driver's log",
     description='Each record of the structured logs Spark wrote with spark.log.structuredLogging.enabled, from every file given.',
     source='SELECT * FROM driver_log_records WHERE ts IS NOT NULL',
     columns=_columns(
@@ -946,7 +951,7 @@ _DRIVER_LOG = Table(
     order_by='logged_epoch_ms, log_file, line_number',
 )
 
-ENRICHMENT_TABLES: tuple[Table, ...] = (_GLUE_METRICS, _GLUE_INSIGHTS, _DRIVER_LOG)
+ENRICHMENT_TABLES: tuple[Table, ...] = (GLUE_METRICS, GLUE_INSIGHTS, DRIVER_LOG)
 
 # Each partition of each stage once: its first success across the stage's attempts. Retries and
 # speculative copies stay in `tasks`, where they show the work they wasted.

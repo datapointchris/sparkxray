@@ -18,6 +18,7 @@ from sparkxray.rules.findings import Finding
 from sparkxray.spark_ui_format import shown_in
 from sparkxray.summaries.annotated_plans import AnnotatedNode
 from sparkxray.summaries.annotated_plans import AnnotatedPlan
+from sparkxray.tables.registry import ENRICHMENT_TABLES
 from sparkxray.tables.registry import column_unit
 
 _CODE_SPAN = re.compile(r'(`[^`]*`)')
@@ -33,11 +34,7 @@ _HELD_WITHOUT = {
     'execution_configs': "SQL executions' changed settings",
     'evicted_records': 'the jobs, stages, SQL executions or tasks the server had dropped',
 }
-_JOINED = {
-    'glue_metrics': "Glue's metrics",
-    'glue_insights': "Glue's job run insights",
-    'driver_log': "the driver's log",
-}
+_JOINED = {table.name: table.joined_as or table.name for table in ENRICHMENT_TABLES}
 
 
 def render_markdown(report: Report) -> str:
