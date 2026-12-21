@@ -104,7 +104,7 @@ def show(
 
 
 def _print_plan(plan: AnnotatedPlan, log: str) -> None:
-    render.stdout.print(Text(_title(plan), style='bold'))
+    render.stdout.print(Text(render.strip_control_sequences(_title(plan)), style='bold'))
     for node in plan.nodes:
         if node.parent is None:
             tree = Tree(_label(plan, node), guide_style='dim')
@@ -163,11 +163,11 @@ def _label(plan: AnnotatedPlan, node: AnnotatedNode) -> Text:
     label = Text(f'{line.number} ', style='dim')
     if line.codegen:
         label.append(f'{line.codegen} ', style='dim')
-    label += Text(line.operator, style='bold') + Text(line.rest)
+    label += Text(render.strip_control_sequences(line.operator), style='bold') + Text(render.strip_control_sequences(line.rest))
     if line.runtime:
         label.append(f'  {line.runtime}', style='cyan')
     for mark in line.marks:
-        label.append(f'  {mark.text}', style=render.SEVERITY_STYLES[mark.severity])
+        label.append(f'  {render.strip_control_sequences(mark.text)}', style=render.SEVERITY_STYLES[mark.severity])
     if line.measured:
-        label.append('\n' + line.measured, style='dim')
+        label.append('\n' + render.strip_control_sequences(line.measured), style='dim')
     return label

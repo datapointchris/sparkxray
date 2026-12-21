@@ -171,7 +171,7 @@ def show(
     if as_json:
         render.emit_json(finding.to_json())
         return
-    render.stdout.print(Text(finding.title, style='bold'))
+    render.stdout.print(Text(render.strip_control_sequences(finding.title), style='bold'))
     fields = {
         'finding_id': finding.finding_id,
         'rule_id': finding.rule_id,

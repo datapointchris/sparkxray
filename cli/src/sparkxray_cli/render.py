@@ -45,6 +45,14 @@ SEVERITY_STYLES: Mapping[Severity, str] = {
     'critical': 'bold red',
 }
 
+# OSC up to its BEL or ST, CSI to its final byte, any other ESC sequence, then each C0 or C1 byte
+# but newline and tab. Rich drops only BEL, BS, VT, FF and CR, so a plan, a description or an
+# exception message printed as the log holds it could set the clipboard, retitle the window or hide
+# the lines around it.
+_CONTROL_SEQUENCE = re.compile(
+    r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]|[\x00-\x08\x0b-\x1f\x7f-\x9f]'
+)
+
 
 def emit_json(data: Any) -> None:
     """Print data as JSON with a bare print, so no markup or color reaches a pipe."""
@@ -56,6 +64,15 @@ def emit_text(text: str) -> None:
     sys.stdout.write(text)
 
 
+def strip_control_sequences(text: str) -> str:
+    """Text a command did not write, with nothing left in it that a terminal would act on.
+
+    Only what reaches the terminal passes through it. A stored value and `--json` keep the text
+    as the log holds it.
+    """
+    return _CONTROL_SEQUENCE.sub('', text)
+
+
 def shown(name: str, value: Any) -> str:
     """A value as a person reads it, in the unit its name ends in."""
     return shown_in(column_unit(name), value)
@@ -63,7 +80,7 @@ def shown(name: str, value: Any) -> str:
 
 def shown_in(unit: str | None, value: Any) -> str:
     """A value as a person reads it, in a unit `column_unit` or a threshold names, an instant in local time."""
-    return spark_ui_format.shown_in(unit, value, local_time=True)
+    return strip_control_sequences(spark_ui_format.shown_in(unit, value, local_time=True))
 
 
 def table(*, title: str | None = None, show_header: bool = True) -> Table:
@@ -239,7 +256,7 @@ def print_record(record: Mapping[str, Any], keys: Sequence[str] | None = None, *
     printed.add_column('value', overflow='fold')
     for key in keys or list(record):
         if key in record:
-            printed.add_row(Text(key), _cell(key, record[key]))
+            printed.add_row(Text(strip_control_sequences(key)), _cell(key, record[key]))
     print_table(printed)
 
 
@@ -251,11 +268,11 @@ def print_described(
     `summary` and then `location` print between the title and the table. A location is never
     wrapped, so a path pastes whole.
     """
-    stdout.print(Text(title, style='bold'))
+    stdout.print(Text(strip_control_sequences(title), style='bold'))
     if summary:
-        stdout.print(Text(summary))
+        stdout.print(Text(strip_control_sequences(summary)))
     if location:
-        stdout.print(Text(location, style='dim'), soft_wrap=True)
+        stdout.print(Text(strip_control_sequences(location), style='dim'), soft_wrap=True)
     printed = table()
     for column in columns[:-1]:
         printed.add_column(header(column), no_wrap=True)
@@ -274,10 +291,10 @@ def print_metric_changes(records: Sequence[Mapping[str, Any]], *, title: str) ->
     """
     stdout.print(Text(title, style='bold'))
     for (part, matched_by), metrics in itertools.groupby(records, key=lambda record: (record['part'], record['matched_by'])):
-        stdout.print(Text(f'{part}, paired by {matched_by}'), soft_wrap=True)
+        stdout.print(Text(strip_control_sequences(f'{part}, paired by {matched_by}')), soft_wrap=True)
         rows = [
             {
-                'metric': record['metric'],
+                'metric': strip_control_sequences(record['metric']),
                 'a': shown_in(record['unit'], record['a']),
                 'b': shown_in(record['unit'], record['b']),
                 'change': '' if record['delta_share'] is None else f'{record["delta_share"] * 100:+.0f}%',
@@ -305,7 +322,7 @@ def print_list(title: str, items: Sequence[str]) -> None:
         bullets.add_column(no_wrap=True)
         bullets.add_column()
         for item in items:
-            bullets.add_row(Text('- '), Text(item, overflow='fold'))
+            bullets.add_row(Text('- '), Text(strip_control_sequences(item), overflow='fold'))
         stdout.print(bullets)
         stdout.print()
 
@@ -321,7 +338,7 @@ def print_links(links: Sequence[str]) -> None:
 
 def note(message: str) -> None:
     """A line for the person at the terminal, never part of the data. It is never wrapped, so a command in it pastes whole."""
-    stderr.print(Text(message, style='dim'), soft_wrap=True)
+    stderr.print(Text(strip_control_sequences(message), style='dim'), soft_wrap=True)
 
 
 def none_found(what: str) -> None:
@@ -342,7 +359,7 @@ def report_error(error: SparkxrayError, *, as_json: bool = False) -> None:
     if as_json:
         sys.stderr.write(json.dumps({'error': error.to_json()}, ensure_ascii=False) + '\n')
         return
-    text = Text(str(error))
+    text = Text(strip_control_sequences(str(error)))
     text.stylize('bold red', 0, len(error.code))
     stderr.print(text, soft_wrap=True)
 
@@ -350,7 +367,7 @@ def report_error(error: SparkxrayError, *, as_json: bool = False) -> None:
 @contextlib.contextmanager
 def status(message: str) -> Iterator[None]:
     """A spinner on stderr while something slow runs. It draws only on a terminal, and leaves nothing behind."""
-    with stderr.status(Text(message), spinner='dots'):
+    with stderr.status(Text(strip_control_sequences(message)), spinner='dots'):
         yield
 
 
