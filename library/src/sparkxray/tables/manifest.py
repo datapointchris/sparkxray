@@ -10,7 +10,9 @@ import dataclasses as dc
 from collections.abc import Mapping
 from typing import Any
 from typing import Literal
+from typing import get_args
 
+from sparkxray.ingest.events_from_rest import EVICTED_EVENT
 from sparkxray.ingest.manifest import IngestManifest
 
 SCHEMA_VERSION = 1
@@ -25,25 +27,85 @@ Lack = Literal[
     'execution_configs',
     'evicted_records',
 ]
-# What each lack leaves out of the tables, and what writes it. The first three Spark writes only when
-# a setting asks. A log rebuilt from a server's REST JSON goes without the next four, and an older
-# Spark's log may too.
-LACK_MEANINGS: Mapping[Lack, str] = {
-    'stage_executor_metrics': "each stage's executor peaks; spark.eventLog.logStageExecutorMetrics=true writes them",
-    'block_updates': "every cached block's changes; spark.eventLog.logBlockUpdates.enabled=true writes them",
-    'process_tree_metrics': (
-        "the RSS of each executor's processes, Python workers included; spark.executor.processTreeMetrics.enabled=true writes it"
+# `setting`: Spark writes it only when a setting asks. `source`: a log rebuilt from a server's REST
+# JSON goes without it, and an older Spark's log may too.
+LackCause = Literal['setting', 'source']
+
+
+@dc.dataclass(frozen=True, slots=True)
+class LackDeclaration:
+    """One thing a log can be written without.
+
+    `missing` is true where the log lacks it. It is SQL over the build's `events` table and its
+    working tables, read once all the tables are written. `meaning` says what the tables then
+    leave out, and what writes it. `phrase` names it in a sentence of a report.
+    """
+
+    cause: LackCause
+    missing: str
+    meaning: str
+    phrase: str
+
+
+_EVICTED_KIND = EVICTED_EVENT.rpartition('.')[2]
+_TASK_ENDS = "count(*) FILTER (WHERE kind = 'SparkListenerTaskEnd') > 0"
+_EXECUTION_STARTS = "count(*) FILTER (WHERE kind = 'SparkListenerSQLExecutionStart') > 0"
+
+# Every lack, in the order a manifest lists it.
+LACKS: Mapping[Lack, LackDeclaration] = {
+    'stage_executor_metrics': LackDeclaration(
+        'setting',
+        "count(*) FILTER (WHERE kind = 'SparkListenerStageExecutorMetrics') = 0",
+        "each stage's executor peaks; spark.eventLog.logStageExecutorMetrics=true writes them",
+        'stage executor metrics',
     ),
-    'stage_parents': 'the stages each stage reads, which executors simulate then infers',
-    'task_executor_metrics': "each executor's peaks while a task ran",
-    'task_accumulators': "each task's accumulator updates, so no plan node's metrics add up from tasks and node_stages is empty",
-    'execution_configs': (
-        "the settings a SQL execution changed from the application's, so a setting changed at runtime reads as the application's"
+    'block_updates': LackDeclaration(
+        'setting',
+        "count(*) FILTER (WHERE kind = 'SparkListenerBlockUpdated') = 0",
+        "every cached block's changes; spark.eventLog.logBlockUpdates.enabled=true writes them",
+        'block updates',
     ),
-    'evicted_records': (
-        'what the server had dropped past its spark.ui.retained* limits, so the tables hold only the part of the run it kept'
+    'process_tree_metrics': LackDeclaration(
+        'setting',
+        'NOT (SELECT measured FROM process_tree)',
+        "the RSS of each executor's processes, Python workers included; spark.executor.processTreeMetrics.enabled=true writes it",
+        'process tree metrics',
+    ),
+    'stage_parents': LackDeclaration(
+        'source',
+        "count(*) FILTER (WHERE kind IN ('SparkListenerStageSubmitted', 'SparkListenerStageCompleted') "
+        'AND "Stage Info"."Parent IDs" IS NULL) > 0',
+        'the stages each stage reads, which executors simulate then infers',
+        "stages' parents",
+    ),
+    'task_executor_metrics': LackDeclaration(
+        'source',
+        f'{_TASK_ENDS} AND count(*) FILTER (WHERE kind = \'SparkListenerTaskEnd\' AND "Task Executor Metrics" IS NOT NULL) = 0',
+        "each executor's peaks while a task ran",
+        "tasks' executor metrics",
+    ),
+    'task_accumulators': LackDeclaration(
+        'source',
+        f'{_TASK_ENDS} AND count(*) FILTER (WHERE kind = \'SparkListenerTaskEnd\' AND len("Task Info"."Accumulables") > 0) = 0',
+        "each task's accumulator updates, so no plan node's metrics add up from tasks and node_stages is empty",
+        "tasks' accumulator updates",
+    ),
+    'execution_configs': LackDeclaration(
+        'source',
+        f"{_EXECUTION_STARTS} AND count(*) FILTER (WHERE kind = 'SparkListenerSQLExecutionStart' AND modifiedConfigs IS NOT NULL) = 0",
+        "the settings a SQL execution changed from the application's, so a setting changed at runtime reads as the application's",
+        "SQL executions' changed settings",
+    ),
+    'evicted_records': LackDeclaration(
+        'source',
+        f"count(*) FILTER (WHERE kind = '{_EVICTED_KIND}') > 0",
+        'what the server had dropped past its spark.ui.retained* limits, so the tables hold only the part of the run it kept',
+        'the jobs, stages, SQL executions or tasks the server had dropped',
     ),
 }
+if set(LACKS) != set(get_args(Lack)):
+    raise TypeError(f'LACKS declares {sorted(LACKS)}, where Lack names {sorted(get_args(Lack))}')
+LACK_MEANINGS: Mapping[Lack, str] = {lack: declaration.meaning for lack, declaration in LACKS.items()}
 
 
 @dc.dataclass(frozen=True, slots=True)

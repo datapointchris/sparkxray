@@ -28,6 +28,7 @@ from sparkxray.rules.findings import FINDINGS_PARQUET_COLUMNS
 from sparkxray.rules.findings import FINDINGS_TABLE_DESCRIPTION
 from sparkxray.rules.findings import findings_column_descriptions
 from sparkxray.rules.rule import SIGNALS
+from sparkxray.tables.manifest import LACKS
 from sparkxray.tables.registry import ENRICHMENT_TABLES
 from sparkxray.tables.registry import TABLES
 from sparkxray.tables.registry import TASKS_EFFECTIVE_DESCRIPTION
@@ -124,10 +125,16 @@ def _declared_enums() -> dict[str, tuple[tuple[tuple[str, ...], tuple[str, ...]]
     declaration, so a member added in the code is valid in the document at once.
     """
     file = ('properties', 'files', 'items', 'properties')
+    log = ('properties', 'log', 'properties')
+    lacks = tuple(LACKS)
     return {
         'findings': ((('$defs', 'signal'), SIGNALS),),
         'ingest-manifest': (((*file, 'codec'), CODECS), ((*file, 'read_codec'), READ_CODECS)),
-        'report': ((('properties', 'log', 'properties', 'enriched', 'items'), tuple(table.name for table in ENRICHMENT_TABLES)),),
+        'report': (
+            ((*log, 'enriched', 'items'), tuple(table.name for table in ENRICHMENT_TABLES)),
+            ((*log, 'lacks', 'items'), lacks),
+        ),
+        'tables-manifest': ((('properties', 'lacks', 'items'), lacks),),
     }
 
 

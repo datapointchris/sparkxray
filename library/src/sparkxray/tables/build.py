@@ -36,13 +36,12 @@ from sparkxray.cache_directory import remove_superseded
 from sparkxray.cache_directory import used
 from sparkxray.errors import CorruptLogError
 from sparkxray.ingest import decoders
-from sparkxray.ingest.events_from_rest import EVICTED_EVENT
 from sparkxray.ingest.manifest import IngestedFile
 from sparkxray.ingest.manifest import IngestManifest
 from sparkxray.ingest.manifest import ReadCodec
 from sparkxray.tables.event_columns import EVENT_COLUMNS
+from sparkxray.tables.manifest import LACKS
 from sparkxray.tables.manifest import SCHEMA_VERSION
-from sparkxray.tables.manifest import Lack
 from sparkxray.tables.manifest import TablesManifest
 from sparkxray.tables.plan_rows import plan_rows
 from sparkxray.tables.registry import TABLES
@@ -176,34 +175,8 @@ _WORKING_TABLES = (
     """,
 )
 
-_EVICTED_KIND = EVICTED_EVENT.rpartition('.')[2]
-_LACKS = f"""
-    SELECT
-      count(*) FILTER (WHERE kind = 'SparkListenerStageExecutorMetrics') = 0,
-      count(*) FILTER (WHERE kind = 'SparkListenerBlockUpdated') = 0,
-      NOT (SELECT measured FROM process_tree),
-      count(*) FILTER (
-        WHERE kind IN ('SparkListenerStageSubmitted', 'SparkListenerStageCompleted') AND "Stage Info"."Parent IDs" IS NULL
-      ) > 0,
-      count(*) FILTER (WHERE kind = 'SparkListenerTaskEnd') > 0
-        AND count(*) FILTER (WHERE kind = 'SparkListenerTaskEnd' AND "Task Executor Metrics" IS NOT NULL) = 0,
-      count(*) FILTER (WHERE kind = 'SparkListenerTaskEnd') > 0
-        AND count(*) FILTER (WHERE kind = 'SparkListenerTaskEnd' AND len("Task Info"."Accumulables") > 0) = 0,
-      count(*) FILTER (WHERE kind = 'SparkListenerSQLExecutionStart') > 0
-        AND count(*) FILTER (WHERE kind = 'SparkListenerSQLExecutionStart' AND modifiedConfigs IS NOT NULL) = 0,
-      count(*) FILTER (WHERE kind = '{_EVICTED_KIND}') > 0
-    FROM events
-"""
-_LACK_ORDER: tuple[Lack, ...] = (
-    'stage_executor_metrics',
-    'block_updates',
-    'process_tree_metrics',
-    'stage_parents',
-    'task_executor_metrics',
-    'task_accumulators',
-    'execution_configs',
-    'evicted_records',
-)
+# One row, a column per lack named for it, true where the log lacks it.
+_LACKS_SQL = f'SELECT {", ".join(f"({declaration.missing}) AS {lack}" for lack, declaration in LACKS.items())} FROM events'
 
 
 def build_tables(log: EventLog) -> Tables:
@@ -262,8 +235,9 @@ def _build(manifest: IngestManifest, key: str, out: Path) -> None:
         for statement in _WORKING_TABLES:
             connection.execute(statement)
         row_counts = {table.name: write_table(connection, table, out / f'{table.name}.parquet') for table in TABLES}
-        found = connection.execute(_LACKS).fetchone()
-        lacks = tuple(lack for lack, missing in zip(_LACK_ORDER, found or (), strict=True) if missing)
+        found = connection.sql(_LACKS_SQL)
+        missing = dict(zip(found.columns, found.fetchone() or (), strict=True))
+        lacks = tuple(lack for lack in LACKS if missing[lack])
     finally:
         connection.close()
     shutil.rmtree(out / '.spill', ignore_errors=True)

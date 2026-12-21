@@ -344,9 +344,11 @@ So after a stage retry, its totals can fall short of the same metric summed over
 ## The manifest names what the log was written without
 
 `manifest.json` names what the log was written without, so a reader tells a missing value from a
-0. The build checks every value on every log, from its events. `LACK_MEANINGS` in
-`tables/manifest.py` says what each leaves out, and `sparkxray schemas show tables-manifest` lists
-them. Three are what Spark's defaults leave out:
+0. The build checks every value on every log, from its events. `LACKS` in `tables/manifest.py`
+declares each one once: the SQL that finds it missing, what it leaves out, how a report names it,
+and whether a Spark setting or the source decides it. The build's query, the Markdown report and
+the schemas' enums are all read from it. `sparkxray schemas show tables-manifest` lists them.
+Three are what Spark's defaults leave out:
 
 | `lacks` | Spark writes it only with |
 | --- | --- |

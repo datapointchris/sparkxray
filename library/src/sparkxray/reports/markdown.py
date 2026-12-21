@@ -18,22 +18,11 @@ from sparkxray.rules.findings import Finding
 from sparkxray.spark_ui_format import shown_in
 from sparkxray.summaries.annotated_plans import AnnotatedNode
 from sparkxray.summaries.annotated_plans import AnnotatedPlan
+from sparkxray.tables.manifest import LACKS
 from sparkxray.tables.registry import ENRICHMENT_TABLES
 from sparkxray.tables.registry import column_unit
 
 _CODE_SPAN = re.compile(r'(`[^`]*`)')
-_WRITTEN_WITHOUT = {
-    'stage_executor_metrics': 'stage executor metrics',
-    'block_updates': 'block updates',
-    'process_tree_metrics': 'process tree metrics',
-}
-_HELD_WITHOUT = {
-    'stage_parents': "stages' parents",
-    'task_executor_metrics': "tasks' executor metrics",
-    'task_accumulators': "tasks' accumulator updates",
-    'execution_configs': "SQL executions' changed settings",
-    'evicted_records': 'the jobs, stages, SQL executions or tasks the server had dropped',
-}
 _JOINED = {table.name: table.joined_as or table.name for table in ENRICHMENT_TABLES}
 
 
@@ -70,9 +59,10 @@ def _header(report: Report) -> str:
         caveats.append('a History Server compacted it, dropping finished tasks')
     if report.log.layout == 'rest_rebuild':
         caveats.append("sparkxray rebuilt it from a server's REST JSON")
-    if written_without := [_WRITTEN_WITHOUT[lack] for lack in report.log.lacks if lack in _WRITTEN_WITHOUT]:
+    lacked = [declaration for lack, declaration in LACKS.items() if lack in report.log.lacks]
+    if written_without := [lack.phrase for lack in lacked if lack.cause == 'setting']:
         caveats.append(f'Spark wrote it without {_listed(written_without)}')
-    if held_without := [_HELD_WITHOUT.get(lack, lack) for lack in report.log.lacks if lack not in _WRITTEN_WITHOUT]:
+    if held_without := [lack.phrase for lack in lacked if lack.cause == 'source']:
         caveats.append(f'it holds no {_listed(held_without)}')
     if caveats:
         lines += ['', f'The log: {"; ".join(caveats)}.']
