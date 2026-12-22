@@ -7,30 +7,22 @@ in Python, as Spark reads it, by `memory_setting_bytes`.
 
 from __future__ import annotations
 
+import enum
 import re
 
-from sparkxray.tables.registry import TASK_CPUS
 
-ADAPTIVE = 'spark.sql.adaptive.enabled'
-SKEW_JOIN = 'spark.sql.adaptive.skewJoin.enabled'
-SHUFFLE_PARTITIONS = 'spark.sql.shuffle.partitions'
-EXCHANGE_REUSE = 'spark.sql.exchange.reuse'
-LOG_STAGE_EXECUTOR_METRICS = 'spark.eventLog.logStageExecutorMetrics'
-EXECUTOR_MEMORY = 'spark.executor.memory'
-DRIVER_MEMORY = 'spark.driver.memory'
-DYNAMIC_ALLOCATION = 'spark.dynamicAllocation.enabled'
-# Every setting a rule's SQL reads, `spark.task.cpus` through the core time the registry counts.
-READ_BY_RULES = (
-    ADAPTIVE,
-    SKEW_JOIN,
-    SHUFFLE_PARTITIONS,
-    EXCHANGE_REUSE,
-    LOG_STAGE_EXECUTOR_METRICS,
-    EXECUTOR_MEMORY,
-    DRIVER_MEMORY,
-    DYNAMIC_ALLOCATION,
-    TASK_CPUS,
-)
+class RuleSetting(enum.StrEnum):
+    """Each Spark setting a rule reads. A report shows the value of every one, so a rule reads no setting that is missing here."""
+
+    ADAPTIVE = 'spark.sql.adaptive.enabled'
+    SKEW_JOIN = 'spark.sql.adaptive.skewJoin.enabled'
+    SHUFFLE_PARTITIONS = 'spark.sql.shuffle.partitions'
+    EXCHANGE_REUSE = 'spark.sql.exchange.reuse'
+    LOG_STAGE_EXECUTOR_METRICS = 'spark.eventLog.logStageExecutorMetrics'
+    EXECUTOR_MEMORY = 'spark.executor.memory'
+    DRIVER_MEMORY = 'spark.driver.memory'
+    DYNAMIC_ALLOCATION = 'spark.dynamicAllocation.enabled'
+
 
 # Both memory settings default to 1g.
 DEFAULT_MEMORY_BYTES = 1073741824
@@ -74,13 +66,13 @@ SPARK_RELEASE_CTE = """spark_release AS (
 )"""
 
 
-def spark_settings_cte(*keys: str) -> str:
+def spark_settings_cte(*keys: RuleSetting) -> str:
     """A one-row `spark_settings` CTE: each key's value among the application's Spark properties, in a column named by the key."""
     columns = ', '.join(f'max(value) FILTER (WHERE key = \'{key}\') AS "{key}"' for key in keys)
     return f"spark_settings AS (SELECT {columns} FROM environment WHERE section = 'spark')"
 
 
-def setting(key: str, configs: str | None = None) -> str:
+def setting(key: RuleSetting, configs: str | None = None) -> str:
     """SQL for a setting's value: `configs[key]` where `configs` is an execution's `modified_configs`, else the application's."""
     application = f'spark_settings."{key}"'
     return application if configs is None else f"coalesce({configs}['{key}'], {application})"
@@ -89,9 +81,9 @@ def setting(key: str, configs: str | None = None) -> str:
 def adaptive_enabled(configs: str | None = None) -> str:
     """SQL that is true where AQE was on, which it is by default from Spark 3.2."""
     default = f"CASE WHEN spark_release.number >= {ADAPTIVE_DEFAULT_RELEASE} THEN 'true' ELSE 'false' END"
-    return f"lower(coalesce({setting(ADAPTIVE, configs)}, {default})) = 'true'"
+    return f"lower(coalesce({setting(RuleSetting.ADAPTIVE, configs)}, {default})) = 'true'"
 
 
 def skew_join_enabled(configs: str | None = None) -> str:
     """SQL that is true where AQE and its skew join were both on. The skew join is on wherever AQE is, unless turned off."""
-    return f"{adaptive_enabled(configs)} AND lower(coalesce({setting(SKEW_JOIN, configs)}, 'true')) = 'true'"
+    return f"{adaptive_enabled(configs)} AND lower(coalesce({setting(RuleSetting.SKEW_JOIN, configs)}, 'true')) = 'true'"

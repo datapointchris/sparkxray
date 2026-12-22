@@ -11,9 +11,7 @@ from sparkxray.rules.rule import Rule
 from sparkxray.rules.rule import RuleContext
 from sparkxray.rules.rule import Threshold
 from sparkxray.rules.spark_settings import DEFAULT_MEMORY_BYTES
-from sparkxray.rules.spark_settings import DRIVER_MEMORY
-from sparkxray.rules.spark_settings import DYNAMIC_ALLOCATION
-from sparkxray.rules.spark_settings import EXECUTOR_MEMORY
+from sparkxray.rules.spark_settings import RuleSetting
 from sparkxray.rules.spark_settings import memory_setting_bytes
 from sparkxray.rules.spark_settings import spark_settings_cte
 from sparkxray.tables.registry import CORE_TIME_CTES
@@ -33,7 +31,7 @@ _TASK_PEAKS_REASON = (
 )
 
 _IDLE_CORES_SQL = f"""
-WITH {CORE_TIME_CTES}, {spark_settings_cte(DYNAMIC_ALLOCATION)}, {glue_shares_cte('glue.driver.workerUtilization')},
+WITH {CORE_TIME_CTES}, {spark_settings_cte(RuleSetting.DYNAMIC_ALLOCATION)}, {glue_shares_cte('glue.driver.workerUtilization')},
 totals AS (SELECT * FROM core_totals)
 SELECT 'medium' AS severity, totals.executor_count, totals.driver_ran_tasks,
   round(totals.core_time_ms / 3600000, 4) AS core_hours,
@@ -43,7 +41,7 @@ SELECT 'medium' AS severity, totals.executor_count, totals.driver_ran_tasks,
   CASE WHEN application.platform = 'glue'
     THEN round((totals.core_time_ms - totals.task_core_time_ms) / 3600000 / {GLUE_DPU_CORES}, 4) END AS idle_dpu_hours,
   (SELECT round(avg(share), 4) FROM glue_shares) AS glue_worker_utilization_share,
-  lower(coalesce(spark_settings."{DYNAMIC_ALLOCATION}", 'false')) = 'true' AS dynamic_allocation_enabled
+  lower(coalesce(spark_settings."{RuleSetting.DYNAMIC_ALLOCATION}", 'false')) = 'true' AS dynamic_allocation_enabled
 FROM totals, application, spark_settings
 WHERE totals.core_time_ms > 0 AND 1 - totals.task_core_time_ms / totals.core_time_ms > $min_idle_share
   AND totals.core_time_ms - totals.task_core_time_ms >= $min_idle_core_ms
@@ -109,9 +107,9 @@ IDLE_CORES = Rule(
 )
 
 _EXECUTOR_MEMORY_SQL = f"""
-WITH {spark_settings_cte(EXECUTOR_MEMORY)}
+WITH {spark_settings_cte(RuleSetting.EXECUTOR_MEMORY)}
 SELECT executors.executor_id, executors.executor_memory_bytes, executors.peak_jvm_heap_bytes, executors.peak_memory_source,
-  spark_settings."{EXECUTOR_MEMORY}" AS memory_setting
+  spark_settings."{RuleSetting.EXECUTOR_MEMORY}" AS memory_setting
 FROM executors LEFT JOIN spark_settings ON true
 WHERE NOT executors.is_driver AND executors.peak_jvm_heap_bytes IS NOT NULL
 ORDER BY try_cast(executors.executor_id AS BIGINT), executors.executor_id
@@ -136,7 +134,7 @@ def _fullest_executor(tables: Tables) -> dict[str, Any] | None:
         if profile_bytes is not None:
             memory_bytes, memory_source = profile_bytes, 'resource_profile'
         elif configured is not None:
-            memory_bytes, memory_source = configured, EXECUTOR_MEMORY
+            memory_bytes, memory_source = configured, RuleSetting.EXECUTOR_MEMORY.value
         else:
             memory_bytes, memory_source = DEFAULT_MEMORY_BYTES, 'default'
         share = peak_bytes / memory_bytes
@@ -286,8 +284,8 @@ MEMORY_OVER = Rule(
 )
 
 _DRIVER_MEMORY_SQL = f"""
-WITH {spark_settings_cte(DRIVER_MEMORY)}
-SELECT executors.peak_jvm_heap_bytes, executors.peak_memory_source, spark_settings."{DRIVER_MEMORY}" AS memory_setting
+WITH {spark_settings_cte(RuleSetting.DRIVER_MEMORY)}
+SELECT executors.peak_jvm_heap_bytes, executors.peak_memory_source, spark_settings."{RuleSetting.DRIVER_MEMORY}" AS memory_setting
 FROM executors LEFT JOIN spark_settings ON true
 WHERE executors.is_driver AND executors.peak_jvm_heap_bytes IS NOT NULL
 """
@@ -299,7 +297,7 @@ def _driver_memory_under(context: RuleContext) -> Iterable[Mapping[str, Any]]:
         return []
     peak_bytes, peak_source, setting = row
     configured = memory_setting_bytes(setting)
-    memory_bytes, memory_source = (DEFAULT_MEMORY_BYTES, 'default') if configured is None else (configured, DRIVER_MEMORY)
+    memory_bytes, memory_source = (DEFAULT_MEMORY_BYTES, 'default') if configured is None else (configured, RuleSetting.DRIVER_MEMORY.value)
     share = peak_bytes / memory_bytes
     if share <= context.thresholds['max_peak_share']:
         return []

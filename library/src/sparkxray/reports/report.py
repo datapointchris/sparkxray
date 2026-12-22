@@ -32,7 +32,7 @@ from sparkxray.rules.analysis import SkippedRule
 from sparkxray.rules.failure_reasons import failure_line
 from sparkxray.rules.findings import Finding
 from sparkxray.rules.rule import Severity
-from sparkxray.rules.spark_settings import READ_BY_RULES
+from sparkxray.rules.spark_settings import RuleSetting
 from sparkxray.summaries.annotated_plans import AnnotatedPlan
 from sparkxray.summaries.annotated_plans import annotated_plan
 from sparkxray.summaries.application import application_detail
@@ -42,6 +42,7 @@ from sparkxray.summaries.sql_executions import sql_summaries
 from sparkxray.summaries.stages import stage_summaries
 from sparkxray.tables.registry import CORE_TIME_CTES
 from sparkxray.tables.registry import GLUE_DPU_CORES
+from sparkxray.tables.registry import TASK_CPUS
 from sparkxray.tables.rows import rows_of
 
 SCHEMA_VERSION = 2
@@ -308,7 +309,8 @@ def build_report(log: EventLog, analysis: Analysis | None = None, fail_on: Sever
     for finding in found.findings:
         for step in finding.remediation:
             named.update(_SETTING_KEY.findall(step))
-    keys = set(READ_BY_RULES) | named
+    # Rules read `spark.task.cpus` through the core time the registry counts.
+    keys = {setting.value for setting in RuleSetting} | {TASK_CPUS} | named
     recorded = dict(tables.query(_CONFIG_SQL, {'keys': sorted(keys)}).fetchall())
     source = ingest.source
     return Report(

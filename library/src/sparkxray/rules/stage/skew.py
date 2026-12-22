@@ -7,9 +7,8 @@ from typing import Any
 from sparkxray.rules.rule import Rule
 from sparkxray.rules.rule import RuleContext
 from sparkxray.rules.rule import Threshold
-from sparkxray.rules.spark_settings import ADAPTIVE
-from sparkxray.rules.spark_settings import SKEW_JOIN
 from sparkxray.rules.spark_settings import SPARK_RELEASE_CTE
+from sparkxray.rules.spark_settings import RuleSetting
 from sparkxray.rules.spark_settings import skew_join_enabled
 from sparkxray.rules.spark_settings import spark_settings_cte
 from sparkxray.rules.stage.statistics import STAGE_CTES
@@ -154,7 +153,7 @@ WITH {STAGE_CTES}, stage_tasks AS (
     AND plan_nodes.plan_version = sql_executions.plan_version_count - 1
   WHERE plan_nodes.operator IN ('SortMergeJoin', 'ShuffledHashJoin')
   GROUP BY node_stages.execution_id, node_stages.stage_id
-), {spark_settings_cte(ADAPTIVE, SKEW_JOIN)}, {SPARK_RELEASE_CTE}
+), {spark_settings_cte(RuleSetting.ADAPTIVE, RuleSetting.SKEW_JOIN)}, {SPARK_RELEASE_CTE}
 SELECT skewed.stage_id, skewed.stage_attempt, stage_owners.job_id, stage_owners.sql_execution_id,
   joins.plan_node_id, joins.plan_node_label, worst.worst_task_ids,
   CASE WHEN skewed.max_shuffle_read_bytes > 1073741824 THEN 'high' ELSE 'medium' END AS severity,

@@ -9,13 +9,10 @@ from typing import Any
 from sparkxray.rules.rule import Rule
 from sparkxray.rules.rule import RuleContext
 from sparkxray.rules.rule import Threshold
-from sparkxray.rules.spark_settings import ADAPTIVE
 from sparkxray.rules.spark_settings import ADAPTIVE_DEFAULT_RELEASE
 from sparkxray.rules.spark_settings import ADVISORY_PARTITION_BYTES
-from sparkxray.rules.spark_settings import LOG_STAGE_EXECUTOR_METRICS
-from sparkxray.rules.spark_settings import SHUFFLE_PARTITIONS
-from sparkxray.rules.spark_settings import SKEW_JOIN
 from sparkxray.rules.spark_settings import SPARK_RELEASE_CTE
+from sparkxray.rules.spark_settings import RuleSetting
 from sparkxray.rules.spark_settings import adaptive_enabled
 from sparkxray.rules.spark_settings import setting
 from sparkxray.rules.spark_settings import spark_settings_cte
@@ -24,11 +21,11 @@ from sparkxray.rules.stage.statistics import STAGE_CTES
 _AQE_DOCS = 'https://spark.apache.org/docs/latest/sql-performance-tuning.html#adaptive-query-execution'
 
 _AQE_OFF_SQL = f"""
-WITH {spark_settings_cte(ADAPTIVE)}, {SPARK_RELEASE_CTE}, off AS (
+WITH {spark_settings_cte(RuleSetting.ADAPTIVE)}, {SPARK_RELEASE_CTE}, off AS (
   SELECT sql_executions.execution_id FROM sql_executions, spark_settings, spark_release
   WHERE NOT {adaptive_enabled('sql_executions.modified_configs')}
 )
-SELECT 'medium' AS severity, application.spark_version, spark_settings."{ADAPTIVE}" AS adaptive_setting,
+SELECT 'medium' AS severity, application.spark_version, {setting(RuleSetting.ADAPTIVE)} AS adaptive_setting,
   (SELECT count(*) FROM off) AS aqe_off_execution_count, (SELECT count(*) FROM sql_executions) AS sql_execution_count,
   (SELECT list(execution_id ORDER BY execution_id)[1:20] FROM off) AS aqe_off_execution_ids
 FROM application, spark_settings, spark_release
@@ -80,10 +77,10 @@ AQE_OFF = Rule(
 
 # The stages each SQL execution ran a shuffled join in, and the AQE settings that execution ran with.
 _JOIN_STAGES_SQL = f"""
-WITH {spark_settings_cte(ADAPTIVE, SKEW_JOIN)}, {SPARK_RELEASE_CTE}
+WITH {spark_settings_cte(RuleSetting.ADAPTIVE, RuleSetting.SKEW_JOIN)}, {SPARK_RELEASE_CTE}
 SELECT DISTINCT node_stages.execution_id, node_stages.stage_id,
   {adaptive_enabled('sql_executions.modified_configs')} AS aqe_enabled,
-  {setting(SKEW_JOIN, 'sql_executions.modified_configs')} AS skew_join_setting
+  {setting(RuleSetting.SKEW_JOIN, 'sql_executions.modified_configs')} AS skew_join_setting
 FROM node_stages
 JOIN sql_executions USING (execution_id)
 JOIN plan_nodes ON plan_nodes.execution_id = node_stages.execution_id AND plan_nodes.node_id = node_stages.node_id
@@ -179,10 +176,10 @@ SKEW_JOIN_OFF_WITH_SKEW = Rule(
 
 # A stage counts where its SQL execution ran with spark.sql.shuffle.partitions unset or at its default of 200.
 _FEW_PARTITIONS_SQL = f"""
-WITH {STAGE_CTES}, {spark_settings_cte(SHUFFLE_PARTITIONS)}, heavy AS (
+WITH {STAGE_CTES}, {spark_settings_cte(RuleSetting.SHUFFLE_PARTITIONS)}, heavy AS (
   SELECT stage_statistics.stage_id, stage_statistics.shuffle_read_bytes,
     stage_statistics.shuffle_read_bytes / stage_statistics.task_count AS average_bytes,
-    {setting(SHUFFLE_PARTITIONS, 'sql_executions.modified_configs')} AS partitions_setting
+    {setting(RuleSetting.SHUFFLE_PARTITIONS, 'sql_executions.modified_configs')} AS partitions_setting
   FROM stage_statistics
   JOIN stage_owners USING (stage_id)
   JOIN sql_executions ON sql_executions.execution_id = stage_owners.sql_execution_id
@@ -243,8 +240,8 @@ SHUFFLE_PARTITIONS_TOO_FEW = Rule(
 )
 
 _INCOMPLETE_SQL = f"""
-WITH {spark_settings_cte(LOG_STAGE_EXECUTOR_METRICS)}
-SELECT 'info' AS severity, spark_settings."{LOG_STAGE_EXECUTOR_METRICS}" AS log_stage_executor_metrics_setting,
+WITH {spark_settings_cte(RuleSetting.LOG_STAGE_EXECUTOR_METRICS)}
+SELECT 'info' AS severity, {setting(RuleSetting.LOG_STAGE_EXECUTOR_METRICS)} AS log_stage_executor_metrics_setting,
   count(*) AS executor_count,
   count(*) FILTER (WHERE executors.peak_memory_source = 'task_peaks') AS task_peak_executor_count,
   count(*) FILTER (WHERE executors.peak_memory_source IS NULL) AS unmeasured_executor_count

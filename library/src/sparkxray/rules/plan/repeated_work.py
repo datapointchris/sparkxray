@@ -26,7 +26,7 @@ from sparkxray.rules.plan.node_reading import subtree
 from sparkxray.rules.rule import Rule
 from sparkxray.rules.rule import RuleContext
 from sparkxray.rules.rule import Threshold
-from sparkxray.rules.spark_settings import EXCHANGE_REUSE
+from sparkxray.rules.spark_settings import RuleSetting
 from sparkxray.rules.spark_settings import setting
 from sparkxray.rules.spark_settings import spark_settings_cte
 
@@ -36,8 +36,8 @@ _MIN_REPEATED_BYTES = Threshold('min_repeated_bytes', 128 * 2**20, 'bytes', 'pro
 _PLAN_ONLY = "an event log holds the physical plan without the optimizer's reasons, so two subtrees that print alike may still differ"
 # The execution's own setting, else the application's. An execution with no row reads the application's.
 _EXCHANGE_REUSE_SQL = f"""
-WITH {spark_settings_cte(EXCHANGE_REUSE)}
-SELECT {setting(EXCHANGE_REUSE, 'execution.modified_configs')}
+WITH {spark_settings_cte(RuleSetting.EXCHANGE_REUSE)}
+SELECT {setting(RuleSetting.EXCHANGE_REUSE, 'execution.modified_configs')}
 FROM spark_settings
 LEFT JOIN (SELECT modified_configs FROM sql_executions WHERE execution_id = $execution_id) AS execution ON true
 """
