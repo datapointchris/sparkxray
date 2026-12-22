@@ -13,6 +13,7 @@ the build's working tables, which `build.py` creates:
 from __future__ import annotations
 
 import dataclasses as dc
+from collections.abc import Iterator
 
 from sparkxray.ingest.events_from_rest import EXECUTOR_PEAKS_EVENT
 
@@ -36,6 +37,20 @@ class Table:
     order_by: str
     # How a report names an enrichment table where it says what was joined to the log. None for a log's own table.
     joined_as: str | None = None
+
+
+@dc.dataclass(frozen=True, slots=True)
+class View:
+    """The rows of one table where `where`, SQL over its columns, is true. It has the table's columns and no file of its own."""
+
+    name: str
+    description: str
+    table: Table
+    where: str
+
+    @property
+    def columns(self) -> tuple[Column, ...]:
+        return self.table.columns
 
 
 def _columns(*specs: tuple[str, str, str, str]) -> tuple[Column, ...]:
@@ -953,12 +968,29 @@ DRIVER_LOG = Table(
 
 ENRICHMENT_TABLES: tuple[Table, ...] = (GLUE_METRICS, GLUE_INSIGHTS, DRIVER_LOG)
 
-# Each partition of each stage once: its first success across the stage's attempts. Retries and
-# speculative copies stay in `tasks`, where they show the work they wasted.
-TASKS_EFFECTIVE = 'CREATE VIEW tasks_effective AS SELECT * FROM tasks WHERE effective'
-TASKS_EFFECTIVE_DESCRIPTION = (
-    'A view of `tasks` where `effective` is true: each partition of each stage once, its first success across the stage attempts.'
+_VIEWS = (
+    # Each partition of each stage once: its first success across the stage's attempts. Retries and
+    # speculative copies stay in `tasks`, where they show the work they wasted.
+    View(
+        name='tasks_effective',
+        description=(
+            'A view of `tasks` where `effective` is true: each partition of each stage once, its first success across the stage attempts.'
+        ),
+        table=_TASKS,
+        where='effective',
+    ),
 )
+
+
+def _tables_and_views() -> Iterator[Table | View]:
+    for table in TABLES:
+        yield table
+        yield from (view for view in _VIEWS if view.table is table)
+
+
+# Every table the build writes, each followed by the views over it. What opens, lists or describes a
+# log's tables walks this, so a view declared above reaches them all.
+TABLES_AND_VIEWS = tuple(_tables_and_views())
 
 # When the run started and ended. A run still going when its log ended ends at the last thing the log saw finish.
 RUN_SPAN_SQL = """

@@ -26,12 +26,12 @@ from sparkxray.ingest.decoders import CODECS
 from sparkxray.ingest.manifest import READ_CODECS
 from sparkxray.rules.findings import FINDINGS_PARQUET_COLUMNS
 from sparkxray.rules.findings import FINDINGS_TABLE_DESCRIPTION
+from sparkxray.rules.findings import FINDINGS_TABLE_NAME
 from sparkxray.rules.findings import findings_column_descriptions
 from sparkxray.rules.rule import SIGNALS
 from sparkxray.tables.manifest import LACKS
 from sparkxray.tables.registry import ENRICHMENT_TABLES
-from sparkxray.tables.registry import TABLES
-from sparkxray.tables.registry import TASKS_EFFECTIVE_DESCRIPTION
+from sparkxray.tables.registry import TABLES_AND_VIEWS
 from sparkxray.tables.registry import column_unit
 
 _DRAFT = 'https://json-schema.org/draft/2020-12/schema'
@@ -74,20 +74,18 @@ class SchemaSummary:
 
 
 def queryable_tables() -> tuple[QueryableTable, ...]:
-    """Every table and view a query reads, in the order the build writes them: `tasks_effective` after `tasks`, `findings` last.
+    """Every table and view a query reads, in the order the build writes them: a view after its table, `findings` last.
 
     The enrichment's tables come before `findings`. Each holds rows once `logs ingest` joined its
     source, and is empty before. `findings` exists in a log's tables once the log is analyzed.
     """
     tables = [
         QueryableTable(table.name, table.description, tuple(QueryableColumn(c.name, c.type, c.description) for c in table.columns))
-        for table in (*TABLES, *ENRICHMENT_TABLES)
+        for table in (*TABLES_AND_VIEWS, *ENRICHMENT_TABLES)
     ]
-    tasks = next(table for table in tables if table.name == 'tasks')
-    tables.insert(tables.index(tasks) + 1, QueryableTable('tasks_effective', TASKS_EFFECTIVE_DESCRIPTION, tasks.columns))
     described = findings_column_descriptions()
     findings = tuple(QueryableColumn(name, kind, described.get(name)) for name, kind in FINDINGS_PARQUET_COLUMNS)
-    tables.append(QueryableTable('findings', FINDINGS_TABLE_DESCRIPTION, findings))
+    tables.append(QueryableTable(FINDINGS_TABLE_NAME, FINDINGS_TABLE_DESCRIPTION, findings))
     return tuple(tables)
 
 

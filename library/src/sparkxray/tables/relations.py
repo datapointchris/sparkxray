@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses as dc
 import json
-from collections.abc import Mapping
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -17,18 +17,18 @@ from sparkxray.plan.last_plans import plan_for_event
 from sparkxray.plan.tree import Plan
 from sparkxray.rules.findings import ANALYSIS_METADATA_KEY
 from sparkxray.rules.findings import FINDINGS_TABLE_DESCRIPTION
+from sparkxray.rules.findings import FINDINGS_TABLE_NAME
 from sparkxray.rules.findings import findings_column_descriptions
 from sparkxray.tables.manifest import TablesManifest
 from sparkxray.tables.registry import ENRICHMENT_TABLES
-from sparkxray.tables.registry import TABLES
-from sparkxray.tables.registry import TASKS_EFFECTIVE
-from sparkxray.tables.registry import TASKS_EFFECTIVE_DESCRIPTION
+from sparkxray.tables.registry import TABLES_AND_VIEWS
 from sparkxray.tables.registry import Table
+from sparkxray.tables.registry import View
 from sparkxray.tables.registry import column_unit
 from sparkxray.tables.rows import Rows
 from sparkxray.tables.rows import rows_of
 
-FINDINGS_FILE = 'findings.parquet'
+FINDINGS_FILE = f'{FINDINGS_TABLE_NAME}.parquet'
 _NODE_METRIC_TOTALS_SQL = """
 SELECT metrics.execution_id, metrics.node_id, metrics.metric_name, arg_min(metrics.total, coalesce(metrics.accumulator_id, -1)) AS total
 FROM plan_node_metrics AS metrics JOIN sql_executions USING (execution_id)
@@ -90,21 +90,26 @@ class Tables:
         self.path = path
         self.manifest = TablesManifest.from_json(json.loads((path / 'manifest.json').read_text()))
         self.connection = duckdb.connect()
-        for table in TABLES:
-            self.connection.execute(f'CREATE VIEW {table.name} AS SELECT * FROM read_parquet({_literal(path / f"{table.name}.parquet")})')
-        self.connection.execute(TASKS_EFFECTIVE)
+        for relation in TABLES_AND_VIEWS:
+            if isinstance(relation, View):
+                select = f'SELECT * FROM {relation.table.name} WHERE {relation.where}'
+            else:
+                select = f'SELECT * FROM read_parquet({_literal(self._file(relation))})'
+            self.connection.execute(f'CREATE VIEW {relation.name} AS {select}')
         self.register_enrichment()
         if (path / FINDINGS_FILE).is_file():
             self.register_findings()
 
     def register_findings(self) -> None:
         """Point the `findings` view at `findings.parquet`, which `analyze` calls after writing it."""
-        self.connection.execute(f'CREATE OR REPLACE VIEW findings AS SELECT * FROM read_parquet({_literal(self.path / FINDINGS_FILE)})')
+        self.connection.execute(
+            f'CREATE OR REPLACE VIEW {FINDINGS_TABLE_NAME} AS SELECT * FROM read_parquet({_literal(self.path / FINDINGS_FILE)})'
+        )
 
     def register_enrichment(self) -> None:
         """Point each enrichment table's view at its file, or at no rows where none was written."""
         for table in ENRICHMENT_TABLES:
-            path = self.path / f'{table.name}.parquet'
+            path = self._file(table)
             if path.is_file():
                 select = f'SELECT * FROM read_parquet({_literal(path)})'
             else:
@@ -115,7 +120,16 @@ class Tables:
 
     def enriched(self) -> tuple[Table, ...]:
         """The enrichment tables written beside this log's, in registry order."""
-        return tuple(table for table in ENRICHMENT_TABLES if (self.path / f'{table.name}.parquet').is_file())
+        return tuple(table for table in ENRICHMENT_TABLES if self._file(table).is_file())
+
+    def _written(self) -> tuple[Table | View, ...]:
+        """The build's tables and views, then the enrichment tables written beside this log's. `findings` is not among them."""
+        return (*TABLES_AND_VIEWS, *self.enriched())
+
+    def _file(self, relation: Table | View) -> Path:
+        """The Parquet file behind a table, or behind the table a view reads."""
+        table = relation.table if isinstance(relation, View) else relation
+        return self.path / f'{table.name}.parquet'
 
     def query(self, sql: str, parameters: object = None) -> duckdb.DuckDBPyRelation:
         """A relation over any SQL that reads the tables, by their names, with `$name` or `?` parameters."""
@@ -140,9 +154,9 @@ class Tables:
             return rows_of(self.connection.sql(sql, params=parameters))
         except duckdb.Error as error:
             analyzed = (self.path / FINDINGS_FILE).is_file()
-            if isinstance(error, duckdb.CatalogException) and not analyzed and 'with name findings ' in str(error):
+            if isinstance(error, duckdb.CatalogException) and not analyzed and f'with name {FINDINGS_TABLE_NAME} ' in str(error):
                 self._analyzed()
-            names = [table.name for table in (*TABLES, *self.enriched())] + ['tasks_effective'] + (['findings'] if analyzed else [])
+            names = [relation.name for relation in self._written()] + ([FINDINGS_TABLE_NAME] if analyzed else [])
             raise QueryError(
                 str(error),
                 field='sql',
@@ -156,32 +170,26 @@ class Tables:
         The enrichment tables written beside the log follow, then `findings` once it exists.
         """
         listed = [
-            ListedTable(
-                table.name,
-                table.description,
-                self.manifest.row_counts[table.name],
-                str(self.path / f'{table.name}.parquet'),
-                tuple(ListedColumn(column.name, column.type, column_unit(column.name), column.description) for column in table.columns),
+            self._listed(
+                relation.name,
+                relation.description,
+                self._file(relation),
+                [(column.name, column.type, column.description) for column in relation.columns],
             )
-            for table in TABLES
+            for relation in self._written()
         ]
-        tasks = next(table for table in listed if table.name == 'tasks')
-        task_columns = {column.name: column.description for column in tasks.columns}
-        listed.insert(listed.index(tasks) + 1, self._view_listing('tasks_effective', TASKS_EFFECTIVE_DESCRIPTION, tasks.path, task_columns))
-        for table in self.enriched():
-            described = {column.name: column.description for column in table.columns}
-            listed.append(self._view_listing(table.name, table.description, str(self.path / f'{table.name}.parquet'), described))
         if (self.path / FINDINGS_FILE).is_file():
-            listed.append(
-                self._view_listing('findings', FINDINGS_TABLE_DESCRIPTION, str(self.path / FINDINGS_FILE), findings_column_descriptions())
-            )
+            described = findings_column_descriptions()
+            stored = self.connection.execute(f'DESCRIBE {FINDINGS_TABLE_NAME}').fetchall()
+            columns = [(name, kind, described.get(name)) for name, kind, *_ in stored]
+            listed.append(self._listed(FINDINGS_TABLE_NAME, FINDINGS_TABLE_DESCRIPTION, self.path / FINDINGS_FILE, columns))
         return tuple(listed)
 
-    def _view_listing(self, name: str, description: str, path: str, column_descriptions: Mapping[str, str | None]) -> ListedTable:
-        described = self.connection.execute(f'DESCRIBE {name}').fetchall()
+    def _listed(self, name: str, description: str, path: Path, columns: Sequence[tuple[str, str, str | None]]) -> ListedTable:
+        """A table or view with its rows counted. Each of `columns` is a name, a DuckDB type and a description."""
         count = self.connection.execute(f'SELECT count(*) FROM {name}').fetchone()
-        columns = tuple(ListedColumn(column, kind, column_unit(column), column_descriptions.get(column)) for column, kind, *_ in described)
-        return ListedTable(name, description, int(count[0]) if count else 0, path, columns)
+        listed = tuple(ListedColumn(column, kind, column_unit(column), held) for column, kind, held in columns)
+        return ListedTable(name, description, int(count[0]) if count else 0, str(path), listed)
 
     def last_plans(self) -> dict[int, Plan]:
         """Each SQL execution's last plan, read from the event that logged it as `sparkxray.plan.last_plans` reads it."""

@@ -29,6 +29,7 @@ ThresholdLayer = Literal['default', 'file', 'sdk', 'flag']
 UNIT_SUFFIXES = (*(suffix for suffix, _unit in SUFFIX_UNITS), '_id', '_ids')
 # The key of `findings.parquet`'s metadata that holds the analysis document, its findings left out.
 ANALYSIS_METADATA_KEY = 'sparkxray.analysis'
+FINDINGS_TABLE_NAME = 'findings'
 FINDINGS_TABLE_DESCRIPTION = "The last analysis's findings, one row each, with their evidence and thresholds as JSON text."
 # The DuckDB type `findings.parquet` stores for each annotation a `Finding` or `FindingScope` field carries.
 # `evidence` and `thresholds` are written as JSON text. A field whose annotation is missing here fails the import.
