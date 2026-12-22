@@ -6,15 +6,13 @@ import dataclasses as dc
 import importlib.resources
 import json
 import math
-import os
-import secrets
 from collections.abc import Mapping
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from typing import Literal
 
-from sparkxray.cache_directory import PARTIAL_MARK
+from sparkxray.cache_directory import written_whole
 from sparkxray.errors import InvalidRuleError
 from sparkxray.rules.rule import ScopeLevel
 from sparkxray.rules.rule import Severity
@@ -223,12 +221,8 @@ def write_findings_parquet(findings: Sequence[Finding], analysis: Mapping[str, A
         metadata=metadata,
     )
     table = pa.table({name: pa.array([row[name] for row in rows], type=schema.field(name).type) for name in schema.names}, schema=schema)
-    partial = path.with_name(f'{path.name}{PARTIAL_MARK}{os.getpid()}-{secrets.token_hex(4)}')
-    try:
+    with written_whole(path) as partial:
         pq.write_table(table, partial)
-        os.replace(partial, path)
-    finally:
-        partial.unlink(missing_ok=True)
 
 
 def _parquet_row(finding: Mapping[str, Any]) -> dict[str, Any]:

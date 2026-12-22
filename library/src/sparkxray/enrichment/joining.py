@@ -9,8 +9,6 @@ Tables a later sparkxray builds for the same log start without them.
 from __future__ import annotations
 
 import dataclasses as dc
-import os
-import secrets
 import tempfile
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -19,7 +17,7 @@ from typing import Any
 
 import duckdb
 
-from sparkxray.cache_directory import PARTIAL_MARK
+from sparkxray.cache_directory import written_whole
 from sparkxray.enrichment.driver_logs import RECORDS_SQL
 from sparkxray.enrichment.driver_logs import driver_log_files
 from sparkxray.enrichment.driver_logs import driver_log_lines
@@ -129,11 +127,5 @@ def _no_metrics(glue_run: GlueRun, start_epoch_ms: int | None) -> NoGlueMetricsE
 
 def _replace(connection: duckdb.DuckDBPyConnection, table: Table, directory: Path) -> int:
     """Write one table beside the log's, replacing the one there only once the new file is whole."""
-    path = directory / f'{table.name}.parquet'
-    partial = directory / f'{path.name}{PARTIAL_MARK}{os.getpid()}-{secrets.token_hex(4)}'
-    try:
-        written = write_table(connection, table, partial)
-        os.replace(partial, path)
-    finally:
-        partial.unlink(missing_ok=True)
-    return written
+    with written_whole(directory / f'{table.name}.parquet') as partial:
+        return write_table(connection, table, partial)

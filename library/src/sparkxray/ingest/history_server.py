@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import secrets
 import shutil
@@ -35,7 +34,8 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 from typing import Any
 
-from sparkxray.cache_directory import PARTIAL_MARK
+from sparkxray.cache_directory import keep_first
+from sparkxray.cache_directory import partial_directory
 from sparkxray.cache_directory import remove_superseded
 from sparkxray.cache_directory import used
 from sparkxray.errors import AmbiguousLocationError
@@ -170,10 +170,9 @@ class HistoryServerLocation:
         if (target / _RECORD).is_file() and (finished or not json.loads((target / _RECORD).read_text())['rest_rebuild']):
             used(target)
             return target
-        partial = directory / f'{version}{PARTIAL_MARK}{os.getpid()}-{secrets.token_hex(4)}'
-        files = partial / _FILES
-        files.mkdir(parents=True)
-        try:
+        with partial_directory(target) as partial:
+            files = partial / _FILES
+            files.mkdir()
             archive = partial / 'logs.zip'
             unpacked = client.download(f'{app_path}/logs', archive) and _unpacked(archive, files, client.url(f'{app_path}/logs'))
             archive.unlink(missing_ok=True)
@@ -184,14 +183,7 @@ class HistoryServerLocation:
                     # A driver UI dates a running attempt by its start, so its rebuild is never reused.
                     target = directory / f'running-{secrets.token_hex(8)}'
             (partial / _RECORD).write_text(json.dumps({'rest_rebuild': not unpacked}))
-            try:
-                partial.rename(target)
-            except OSError:
-                if not (target / _RECORD).is_file():
-                    raise
-                # another process fetched the same version first, and its directory is kept
-        finally:
-            shutil.rmtree(partial, ignore_errors=True)
+            keep_first(partial, target, _RECORD)
         return target
 
 

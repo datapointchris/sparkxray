@@ -20,9 +20,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
-import os
 import re
-import secrets
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -30,8 +28,9 @@ from typing import TYPE_CHECKING
 import duckdb
 import pyarrow as pa
 
-from sparkxray.cache_directory import PARTIAL_MARK
 from sparkxray.cache_directory import installed_version
+from sparkxray.cache_directory import keep_first
+from sparkxray.cache_directory import partial_directory
 from sparkxray.cache_directory import remove_superseded
 from sparkxray.cache_directory import used
 from sparkxray.errors import CorruptLogError
@@ -189,18 +188,9 @@ def build_tables(log: EventLog) -> Tables:
     if (directory / 'manifest.json').is_file():
         used(directory)
         return Tables(directory)
-    partial = subject / f'{key}{PARTIAL_MARK}{os.getpid()}-{secrets.token_hex(4)}'
-    partial.mkdir(parents=True)
-    try:
+    with partial_directory(directory) as partial:
         _build(manifest, key, partial)
-        try:
-            partial.rename(directory)
-        except OSError:
-            if not (directory / 'manifest.json').is_file():
-                raise
-            # another process built the same tables first, and its directory is kept
-    finally:
-        shutil.rmtree(partial, ignore_errors=True)
+        keep_first(partial, directory, 'manifest.json')
     return Tables(directory)
 
 

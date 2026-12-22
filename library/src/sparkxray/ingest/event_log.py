@@ -18,11 +18,11 @@ from typing import TYPE_CHECKING
 from typing import BinaryIO
 from typing import TypeVar
 
-from sparkxray.cache_directory import PARTIAL_MARK
 from sparkxray.cache_directory import cache_root
 from sparkxray.cache_directory import installed_version
 from sparkxray.cache_directory import remove_superseded
 from sparkxray.cache_directory import used
+from sparkxray.cache_directory import written_whole
 from sparkxray.errors import AmbiguousLocationError
 from sparkxray.errors import CorruptLogError
 from sparkxray.errors import NoEventLogError
@@ -429,28 +429,18 @@ class _Version:
 
     def record_cut(self, cut: bool) -> None:
         self.record.parent.mkdir(parents=True, exist_ok=True)
-        partial = self.record.with_name(f'{self.record.name}{PARTIAL_MARK}{os.getpid()}')
-        partial.write_text(json.dumps({'cut': cut}))
-        partial.replace(self.record)
-
-    def partial_copy(self) -> Path:
-        """Where this process writes the copy before it is whole."""
-        self.copy.parent.mkdir(parents=True, exist_ok=True)
-        return self.copy.with_name(f'{self.copy.name}{PARTIAL_MARK}{os.getpid()}')
+        with written_whole(self.record) as partial:
+            partial.write_text(json.dumps({'cut': cut}))
 
 
 def _decoded_copy(local: Path, log_file: layouts.LogFile, version: _Version) -> bool:
     """Decode a file's whole lines into its version's copy, and return whether its end was cut."""
     if (cut := version.copied_cut()) is not None:
         return cut
-    partial = version.partial_copy()
-    try:
-        with partial.open('wb') as out:
-            cut = _decode(local, log_file, out)
-        partial.replace(version.copy)
-        version.record_cut(cut)
-    finally:
-        partial.unlink(missing_ok=True)
+    version.copy.parent.mkdir(parents=True, exist_ok=True)
+    with written_whole(version.copy) as partial, partial.open('wb') as out:
+        cut = _decode(local, log_file, out)
+    version.record_cut(cut)
     return cut
 
 
@@ -511,17 +501,13 @@ def _plain_copy(local: Path, version: _Version, end: int, *, cut: bool) -> Path:
     """Copy a plain file's first `end` bytes, its whole lines, into its version's copy."""
     if version.copied_cut() is not None:
         return version.copy
-    partial = version.partial_copy()
-    try:
-        with local.open('rb') as source, partial.open('wb') as out:
-            remaining = end
-            while remaining > 0 and (block := source.read(min(remaining, _COPY_BLOCK))):
-                out.write(block)
-                remaining -= len(block)
-        partial.replace(version.copy)
-        version.record_cut(cut)
-    finally:
-        partial.unlink(missing_ok=True)
+    version.copy.parent.mkdir(parents=True, exist_ok=True)
+    with written_whole(version.copy) as partial, local.open('rb') as source, partial.open('wb') as out:
+        remaining = end
+        while remaining > 0 and (block := source.read(min(remaining, _COPY_BLOCK))):
+            out.write(block)
+            remaining -= len(block)
+    version.record_cut(cut)
     return version.copy
 
 

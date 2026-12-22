@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
-import os
 from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -21,7 +20,7 @@ import boto3
 import botocore.exceptions
 from boto3.s3.transfer import TransferConfig
 
-from sparkxray.cache_directory import PARTIAL_MARK
+from sparkxray.cache_directory import written_whole
 from sparkxray.errors import AwsDeniedError
 from sparkxray.errors import EnrichmentDeniedError
 from sparkxray.errors import NoEventLogError
@@ -79,13 +78,8 @@ class S3:
     def download(self, bucket: str, key: str, destination: Path) -> None:
         """Copy an object to `destination`, whole or not at all."""
         destination.parent.mkdir(parents=True, exist_ok=True)
-        partial = destination.with_name(f'{destination.name}{PARTIAL_MARK}{os.getpid()}')
-        try:
-            with _translated('s3:GetObject', f's3://{bucket}/{key}'):
-                self._client.download_file(bucket, key, str(partial), Config=_TRANSFER)
-            partial.replace(destination)
-        finally:
-            partial.unlink(missing_ok=True)
+        with written_whole(destination) as partial, _translated('s3:GetObject', f's3://{bucket}/{key}'):
+            self._client.download_file(bucket, key, str(partial), Config=_TRANSFER)
 
 
 class CloudWatch:
