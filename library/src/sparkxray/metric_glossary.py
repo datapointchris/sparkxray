@@ -15,6 +15,7 @@ from typing import Any
 from sparkxray.errors import UnknownMetricError
 from sparkxray.errors import suggest_nearest
 from sparkxray.tables.registry import ENRICHMENT_TABLES
+from sparkxray.tables.registry import PLAN_METRIC_TYPES
 from sparkxray.tables.registry import TABLES
 from sparkxray.tables.registry import column_unit
 
@@ -30,17 +31,6 @@ _SHUFFLE_READERS = 'ShuffleExchange, CollectLimit, CollectTail, TakeOrderedAndPr
 _SHUFFLE_READERS_DOC = 'CollectLimit, TakeOrderedAndProject, ShuffleExchange'
 _FILE_WRITES = 'any write operation on a file-based table'
 _PYTHON = 'Python UDFs, Pandas UDFs, Pandas Functions API and Python Data Source'
-
-# The unit plan_node_metrics shows each kind of plan metric in, and the one Spark records it in.
-_SHOWN_UNITS = {'size': 'bytes', 'timing': 'ms', 'nsTiming': 'ms', 'sum': 'count', 'average': None}
-_SPARK_UNITS = {'size': 'bytes', 'timing': 'ms', 'nsTiming': 'ns', 'sum': 'count', 'average': None}
-_DERIVATIONS = {
-    'nsTiming': 'Spark records it in nanoseconds, and plan_node_metrics shows it in milliseconds.',
-    'average': (
-        "Spark records each task's average times 10. plan_node_metrics divides min, median and max by 10, "
-        'as the SQL tab shows them, and gives no total.'
-    ),
-}
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -610,11 +600,11 @@ def metric_glossary() -> tuple[MetricEntry, ...]:
         MetricEntry(
             name=metric.name,
             table=None,
-            unit=_SHOWN_UNITS[metric.metric_type],
-            spark_unit=_SPARK_UNITS[metric.metric_type],
+            unit=PLAN_METRIC_TYPES[metric.metric_type].unit,
+            spark_unit=PLAN_METRIC_TYPES[metric.metric_type].spark_unit,
             description=metric.description,
             spark_fields=(),
-            derivation=_DERIVATIONS.get(metric.metric_type),
+            derivation=PLAN_METRIC_TYPES[metric.metric_type].derivation,
             metric_type=metric.metric_type,
             declared_by=metric.declared_by,
             source=metric.source,

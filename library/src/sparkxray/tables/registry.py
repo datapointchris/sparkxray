@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses as dc
 from collections.abc import Iterator
+from collections.abc import Mapping
 
 from sparkxray.ingest.events_from_rest import EXECUTOR_PEAKS_EVENT
 
@@ -734,13 +735,72 @@ _PLAN_NODES = Table(
     order_by='execution_id, plan_version, node_id',
 )
 
-_METRIC_UNITS = "CASE metric_type WHEN 'size' THEN 'bytes' WHEN 'timing' THEN 'ms' WHEN 'nsTiming' THEN 'ms' WHEN 'sum' THEN 'count' END"
+
+@dc.dataclass(frozen=True, slots=True)
+class PlanMetricType:
+    """How `plan_node_metrics` reads one of Spark's types of plan metric.
+
+    `unit` is the unit it shows, and `spark_unit` the one Spark records, each None for a type with
+    no unit. `counted` is SQL over `value`, true for each reported value that Spark's
+    `MetricUtils.stringValue` counts. `scale` is the SQL that follows a statistic to put it in
+    `unit`. `has_total` is false where the values' sum means nothing. `derivation` says what the
+    scale does, for a reader of the glossary.
+    """
+
+    unit: str | None
+    spark_unit: str | None
+    counted: str
+    scale: str = ''
+    has_total: bool = True
+    derivation: str | None = None
+
+
+# A size or time counts the values at or above 0, which drops the -1 a metric starts at.
+PLAN_METRIC_TYPES = {
+    'size': PlanMetricType('bytes', 'bytes', counted='value >= 0'),
+    'timing': PlanMetricType('ms', 'ms', counted='value >= 0'),
+    'nsTiming': PlanMetricType(
+        'ms',
+        'ns',
+        counted='value >= 0',
+        scale=' // 1000000',
+        derivation='Spark records it in nanoseconds, and plan_node_metrics shows it in milliseconds.',
+    ),
+    'sum': PlanMetricType('count', 'count', counted='true'),
+    'average': PlanMetricType(
+        None,
+        None,
+        counted='value > 0',
+        scale=' / 10',
+        has_total=False,
+        derivation=(
+            "Spark records each task's average times 10. plan_node_metrics divides min, median and max by 10, "
+            'as the SQL tab shows them, and gives no total.'
+        ),
+    ),
+}
+
+
+def _by_metric_type(answers: Mapping[str, str], otherwise: str) -> str:
+    """SQL that picks a row's answer by its `metric_type`."""
+    branches = ' '.join(f"WHEN '{name}' THEN {answer}" for name, answer in answers.items())
+    return f'CASE metric_type {branches} ELSE {otherwise} END'
+
+
+# True for each reported value its metric's type counts.
+PLAN_METRIC_COUNTED = _by_metric_type({name: kind.counted for name, kind in PLAN_METRIC_TYPES.items()}, 'false')
+_METRIC_UNITS = _by_metric_type({name: f"'{kind.unit}'" for name, kind in PLAN_METRIC_TYPES.items() if kind.unit is not None}, 'NULL')
 
 
 def _statistic(column: str, *, total: bool = False) -> str:
-    """A statistic in its unit: an nsTiming metric in milliseconds, and an average as Spark shows it, a tenth of what tasks report."""
-    average = 'NULL' if total else f'{column} / 10'
-    return f"CASE metric_type WHEN 'nsTiming' THEN {column} // 1000000 WHEN 'average' THEN {average} ELSE {column} END"
+    """A statistic in its metric type's unit, or null for the total of a type that has none."""
+    scaled = {name: 'NULL' if total and not kind.has_total else f'{column}{kind.scale}' for name, kind in PLAN_METRIC_TYPES.items()}
+    return _by_metric_type(scaled, column)
+
+
+def _metric_type_names() -> str:
+    *names, last = PLAN_METRIC_TYPES
+    return f'{", ".join(names)} or {last}'
 
 
 _PLAN_NODE_METRICS = Table(
@@ -764,7 +824,7 @@ _PLAN_NODE_METRICS = Table(
             'metric_type',
             'VARCHAR',
             'metric_type',
-            "Spark's kind for it: size, timing, nsTiming, sum or average. Null where the log was rebuilt from REST.",
+            f"Spark's kind for it: {_metric_type_names()}. Null where the log was rebuilt from REST.",
         ),
         (
             'accumulator_id',

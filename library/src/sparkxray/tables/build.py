@@ -43,6 +43,7 @@ from sparkxray.tables.manifest import LACKS
 from sparkxray.tables.manifest import SCHEMA_VERSION
 from sparkxray.tables.manifest import TablesManifest
 from sparkxray.tables.plan_rows import plan_rows
+from sparkxray.tables.registry import PLAN_METRIC_COUNTED
 from sparkxray.tables.registry import TABLES
 from sparkxray.tables.registry import Table
 from sparkxray.tables.relations import Tables
@@ -138,15 +139,12 @@ _WORKING_TABLES = (
     UNION ALL
     SELECT execution_id, accumulator_id, metric_type, NULL, NULL, value, position FROM driver_values
     """,
-    # Spark's MetricUtils.stringValue: a sum counts every value, an average only those above 0,
-    # and a size or time those at or above 0, which drops the -1 a metric starts at. The median is
+    # Spark's MetricUtils.stringValue: the values a metric's type counts, and their median, which is
     # the value at index n / 2 of the sorted values.
-    """
+    f"""
     CREATE TEMP TABLE metric_aggregates AS
     WITH counted AS (
-      SELECT * FROM metric_values
-      WHERE CASE metric_type WHEN 'sum' THEN true WHEN 'average' THEN value > 0
-        WHEN 'size' THEN value >= 0 WHEN 'timing' THEN value >= 0 WHEN 'nsTiming' THEN value >= 0 ELSE false END
+      SELECT * FROM metric_values WHERE {PLAN_METRIC_COUNTED}
     ), ranked AS (
       SELECT execution_id, accumulator_id, value,
         row_number() OVER (PARTITION BY execution_id, accumulator_id ORDER BY value) - 1 AS value_rank,
