@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 from typing import Any
 
+from sparkxray.rules.failure_reasons import is_out_of_memory
 from sparkxray.rules.rule import Rule
 from sparkxray.rules.rule import RuleContext
 from sparkxray.rules.rule import Threshold
@@ -364,7 +365,7 @@ DRIVER_MEMORY_UNDER = Rule(
 
 # Removals that lose nothing: dynamic allocation releasing an idle executor, by kill or by
 # decommission, YARN returning a container the driver gave back, and the application ending.
-_LOST_SQL = r"""
+_LOST_SQL = rf"""
 WITH removed AS (
   SELECT executor_id, host, remove_reason,
     nullif(regexp_extract(remove_reason, '(?i)(?:exit status:|exit code|exited with code) ?\(?(-?[0-9]+)', 1), '') AS exit_code
@@ -376,11 +377,11 @@ WITH removed AS (
     AND remove_reason NOT LIKE '%exited after Application shutdown%'
 ), task_losses AS (
   SELECT executor_id, count(*) FILTER (WHERE end_reason = 'ExecutorLostFailure') AS lost_task_count,
-    count(*) FILTER (WHERE end_reason_detail ILIKE '%OutOfMemoryError%') AS oom_task_count
+    count(*) FILTER (WHERE {is_out_of_memory('end_reason_detail')}) AS oom_task_count
   FROM tasks GROUP BY executor_id
 )
 SELECT removed.executor_id,
-  CASE WHEN removed.remove_reason ILIKE '%OutOfMemoryError%' OR removed.remove_reason ILIKE '%OOMKilled%'
+  CASE WHEN {is_out_of_memory('removed.remove_reason')} OR removed.remove_reason ILIKE '%OOMKilled%'
       OR removed.remove_reason ILIKE '%killed by YARN for exceeding%' OR removed.exit_code IN ('52', '137', '143')
       OR coalesce(task_losses.oom_task_count, 0) > 0
     THEN 'high' ELSE 'medium' END AS severity,

@@ -1,4 +1,4 @@
-"""SQL that reads a failure Spark reported: the one line naming the error, whether it was a cancellation, and the stage it blames."""
+"""SQL that reads a failure Spark reported: the line naming the error, the stage it blames, and whether it is a cancellation or an OOM."""
 
 from __future__ import annotations
 
@@ -16,6 +16,11 @@ _BLAMED_STAGE = r'(?:in stage |ShuffleMapStage |ResultStage )([0-9]+)'
 def is_cancellation(column: str) -> str:
     """SQL that is true where the reason in `column` is Spark cancelling a job or its stages, not a failure."""
     return f"coalesce(regexp_matches({column}, '{_CANCELLATION}'), false)"
+
+
+def is_out_of_memory(column: str) -> str:
+    """SQL that is true where the reason in `column` names an `OutOfMemoryError`, and NULL where the reason is."""
+    return f"{column} ILIKE '%OutOfMemoryError%'"
 
 
 def blamed_stage(column: str) -> str:

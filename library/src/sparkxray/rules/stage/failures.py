@@ -8,6 +8,7 @@ from __future__ import annotations
 from sparkxray.rules.failure_reasons import blamed_stage
 from sparkxray.rules.failure_reasons import failure_line
 from sparkxray.rules.failure_reasons import is_cancellation
+from sparkxray.rules.failure_reasons import is_out_of_memory
 from sparkxray.rules.rule import Rule
 from sparkxray.rules.rule import Threshold
 from sparkxray.rules.stage.statistics import SLOTS
@@ -179,7 +180,7 @@ WITH {STAGE_CTES}, out_of_memory AS (
   SELECT stage_id, count(*) AS oom_attempt_count, count(DISTINCT executor_id) AS executor_count,
     list(task_id ORDER BY task_id)[1:5] AS worst_task_ids,
     left(arg_min({failure_line('end_reason_detail')}, task_id), 300) AS first_oom_reason
-  FROM tasks WHERE end_reason_detail ILIKE '%OutOfMemoryError%'
+  FROM tasks WHERE {is_out_of_memory('end_reason_detail')}
   GROUP BY stage_id
 )
 SELECT out_of_memory.stage_id, {_HIGHEST_ATTEMPT.format(table='out_of_memory')} AS stage_attempt,
