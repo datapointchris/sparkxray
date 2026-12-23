@@ -15,7 +15,6 @@ from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
 from typing import Any
-from typing import Literal
 
 from rich import box
 from rich.cells import cell_len
@@ -140,24 +139,21 @@ def print_records(
     """
     cells = {column: [_cell(column, record.get(column)) for record in records] for column in columns}
     numeric = {column: column in numbers or any(_is_number(record.get(column)) for record in records) for column in columns}
-    natural = _records_table(columns, cells, numeric, title, 'natural')
-    if not records or _natural_width(natural) <= stdout.width:
-        print_table(natural)
-    elif _natural_width(_records_table(columns, cells, numeric, title, 'floored')) <= stdout.width:
-        print_table(_records_table(columns, cells, numeric, title, 'fitted'))
+    kept = {column: _kept_width(column, cells[column], is_number=numeric[column]) for column in columns}
+    if not records or _whole_width(columns, cells) <= stdout.width:
+        print_table(_records_table(columns, cells, numeric, title))
+    elif _narrowest_width(columns, cells, kept) <= stdout.width:
+        print_table(_records_table(columns, cells, numeric, title, kept))
     else:
         if title:
             stdout.print(Text(title, style='bold'))
-        for record in records:
-            print_record(record, columns)
+        stdout.print(_record_blocks(records, columns, cells), soft_wrap=True, end='')
 
 
 # A one-word value up to this long keeps its width in a fitted table, as a status or a host does.
 _KEPT_WORD_LENGTH = 20
 # The fewest characters of a text column a fitted table shows, enough for a stage name's action.
 _TEXT_FLOOR = 12
-
-_Layout = Literal['natural', 'floored', 'fitted']
 
 
 def _cell(column: str, value: Any) -> Text:
@@ -219,30 +215,79 @@ def _records_table(
     cells: Mapping[str, Sequence[Text]],
     numeric: Mapping[str, bool],
     title: str | None,
-    layout: _Layout,
+    kept: Mapping[str, int | None] | None = None,
 ) -> Table:
-    """The table in one layout: every cell on one line, text columns held to `_TEXT_FLOOR`, or text columns wrapped to fit."""
+    """The table with every cell on one line, or where `kept` gives each column's `_kept_width`, with the text columns wrapped to fit."""
     printed = table(title=title)
     for column in columns:
         justify: JustifyMethod = 'right' if numeric[column] else 'left'
-        values = cells[column]
-        if layout == 'natural':
+        if kept is None:
             printed.add_column(header(column), justify=justify, no_wrap=True)
-            continue
-        heading = Text(header(column), no_wrap=False, overflow='fold')
-        if numeric[column] or is_handle(column) or all(cell.cell_len <= _KEPT_WORD_LENGTH and ' ' not in cell.plain for cell in values):
-            width = max([len(word) for word in header(column).split()] + [cell.cell_len for cell in values])
-            printed.add_column(heading, justify=justify, no_wrap=True, max_width=width)
         else:
-            printed.add_column(heading, justify=justify, max_width=_TEXT_FLOOR if layout == 'floored' else None)
+            heading = Text(header(column), no_wrap=False, overflow='fold')
+            printed.add_column(heading, justify=justify, no_wrap=kept[column] is not None, max_width=kept[column])
     for row in zip(*(cells[column] for column in columns), strict=True):
         printed.add_row(*row)
     return printed
 
 
-def _natural_width(printed: Table) -> int:
-    """How wide a table prints with no terminal to fit, since a measure at the terminal's width stops at it."""
-    return stdout.measure(printed, options=stdout.options.update_width(sys.maxsize)).maximum
+def _kept_width(column: str, values: Sequence[Text], *, is_number: bool) -> int | None:
+    """The width a column of numbers, handles or short one-word values keeps in a fitted table, or None for a column of longer text."""
+    if is_number or is_handle(column) or all(cell.cell_len <= _KEPT_WORD_LENGTH and ' ' not in cell.plain for cell in values):
+        return max([len(word) for word in header(column).split()] + [cell.cell_len for cell in values])
+    return None
+
+
+def _whole_width(columns: Sequence[str], cells: Mapping[str, Sequence[Text]]) -> int:
+    """How wide the records' table prints with every cell on one line."""
+    return _table_width([_widest([stdout.render_str(header(column)), *cells[column]]) for column in columns])
+
+
+def _narrowest_width(columns: Sequence[str], cells: Mapping[str, Sequence[Text]], kept: Mapping[str, int | None]) -> int:
+    """How wide the records' table prints with each text column held to `_TEXT_FLOOR` and every other at its kept width."""
+    limits = [_TEXT_FLOOR if width is None else width for width in (kept[column] for column in columns)]
+    widths = [_widest([Text(header(column)), *cells[column]]) for column in columns]
+    return _table_width([min(width, limit) for width, limit in zip(widths, limits, strict=True)])
+
+
+def _table_width(widths: Sequence[int]) -> int:
+    """How wide `table()` prints columns of these widths: between each two, a space of padding and the box's own space."""
+    return sum(widths) + 2 * (len(widths) - 1)
+
+
+def _widest(cells: Sequence[Text]) -> int:
+    """The widest line among these cells, as Rich measures them."""
+    return max((cell_len(line) for cell in cells for line in cell.plain.splitlines()), default=0)
+
+
+def _record_blocks(records: Sequence[Mapping[str, Any]], columns: Sequence[str], cells: Mapping[str, Sequence[Text]]) -> Text:
+    """Each record as its own block of field and value lines, a blank line after each, laid out as `print_record` lays out one.
+
+    The lines are written straight into one text, because a table per record takes Rich most of
+    the time a long list prints in. A field name gives up width only where it is wider than half
+    the terminal and the values need the room.
+    """
+    fields = {column: Text(strip_control_sequences(column), style='bold', overflow='fold') for column in columns}
+    room = max(stdout.width - 2, 2)
+    widest_value = max(_widest(cells[column]) for column in columns)
+    field_width = min(_widest(list(fields.values())), max(room // 2, room - widest_value))
+    printed = Text()
+    for index, record in enumerate(records):
+        for column in columns:
+            if column not in record:
+                continue
+            values = _lines(cells[column][index], room - field_width)
+            for field, value in itertools.zip_longest(_lines(fields[column], field_width), values, fillvalue=Text()):
+                printed.append_text(field).append(' ' * (field_width + 2 - field.cell_len)).append_text(value).append('\n')
+        printed.append('\n')
+    return printed
+
+
+def _lines(text: Text, width: int) -> list[Text]:
+    """A cell's lines in a column this wide. One that fits is taken as it is, since wrapping it would only copy it."""
+    if text.cell_len <= width and not any(mark in text.plain for mark in '\n\t'):
+        return [text]
+    return list(text.wrap(stdout, width))
 
 
 def _is_number(value: Any) -> bool:
