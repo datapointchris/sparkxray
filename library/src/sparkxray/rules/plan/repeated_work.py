@@ -34,12 +34,13 @@ REUSABLE_EXCHANGES = frozenset({'Exchange', 'BroadcastExchange'})
 _REPEATED_SUBTREE_SOURCE = 'SparkDoctor docs/detections.md'
 _MIN_REPEATED_BYTES = Threshold('min_repeated_bytes', 128 * 2**20, 'bytes', 'proposed')
 _PLAN_ONLY = "an event log holds the physical plan without the optimizer's reasons, so two subtrees that print alike may still differ"
-# The execution's own setting, else the application's. An execution with no row reads the application's.
+# Each execution's own setting, else the application's. The row whose execution_id is NULL holds the
+# application's, for an execution with no row.
 _EXCHANGE_REUSE_SQL = f"""
 WITH {spark_settings_cte(RuleSetting.EXCHANGE_REUSE)}
-SELECT {setting(RuleSetting.EXCHANGE_REUSE, 'execution.modified_configs')}
-FROM spark_settings
-LEFT JOIN (SELECT modified_configs FROM sql_executions WHERE execution_id = $execution_id) AS execution ON true
+SELECT execution_id, {setting(RuleSetting.EXCHANGE_REUSE, 'modified_configs')} FROM sql_executions, spark_settings
+UNION ALL
+SELECT NULL, {setting(RuleSetting.EXCHANGE_REUSE)} FROM spark_settings
 """
 
 
@@ -121,13 +122,14 @@ def _graded(repeated_bytes: int | None, floor: float) -> str:
 def _missed_exchange_reuse(context: RuleContext) -> Iterator[dict[str, Any]]:
     occurrences, size = int(context.thresholds['min_occurrences']), int(context.thresholds['min_nodes'])
     elsewhere = copies_counted_elsewhere(context)
+    reuse_settings: dict[int | None, str | None] = {}
+    if context.tables is not None:
+        reuse_settings = dict(context.tables.query(_EXCHANGE_REUSE_SQL).fetchall())
     for execution_id, nodes in context.numbered.items():
         # AQE reuses an exchange as it creates the stage, so a plan it has not finished shows no reuse yet.
         if not context.plans[execution_id].is_final:
             continue
-        reuse_setting = None
-        if context.tables is not None and execution_id is not None:
-            reuse_setting = context.tables.query(_EXCHANGE_REUSE_SQL, {'execution_id': execution_id}).fetchall()[0][0]
+        reuse_setting = reuse_settings.get(execution_id, reuse_settings.get(None))
         repeats = repeated_subtrees(nodes, skipped=elsewhere.get(execution_id, frozenset()), min_occurrences=occurrences, min_nodes=size)
         for repeat in widest(_exchange_rooted(repeats, nodes)):
             reuse_off = reuse_setting is not None and reuse_setting.strip().lower() == 'false'
