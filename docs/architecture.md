@@ -194,8 +194,8 @@ running attempt gets a fresh key on every open, and a live application is never 
 cache. No key holds sparkxray's version, so an upgrade rebuilds the tables from the cached copy
 and never fetches again. Downloads and rebuilds go under
 `logs/rest/<server hash>/<app>/<attempt>/<version>/`. One httpx2 client per open bounds how many
-requests run at once, and retries a connection error, a 429 or a 5xx with backoff.
-`rest_client.py` holds the limits.
+requests run at once, and retries a connection error or a 5xx with backoff. `rest_client.py` holds
+the limits.
 
 ## The resolver finds a log by Spark's names, and confirms it by its first line
 
@@ -543,16 +543,13 @@ docs still appears.
 A command's exit codes are read from its parameters. One taking `--fail-on` exits 3 when it fails
 the gate that flag's help states. The gate is the flag's to state, because commands gate
 different findings: `findings list` every finding, and `logs diff` those run B added or raised to
-the bar. One taking a log exits 3 when the log cannot be read, and 4 when the server holding it
-did not answer. A log parameter shows as `LOG`, or `LOG_<role>` where a command takes two.
+the bar. One taking a log exits 3 when the log cannot be read. A log parameter shows as `LOG`, or
+`LOG_<role>` where a command takes two.
 
 A refusal exits with its error's own status: 2 where the input was wrong, 3 where a person must
-act, and 4 where the same command may succeed later. So a location holding several logs exits 2.
-A log that does not decode, and a driver log Spark wrote as plain text, exit 3. A server that
-never answered, or answered 429 or 5xx on every retry, exits 4. One that answered 401, or with a
-page that is not the REST API, exits 3, because the next run meets the same answer.
-`sparkxray schemas show errors` gives each code's status as `x-exit-code`, and the code says which
-input failed.
+act. So a location holding several logs exits 2. A log that does not decode, and a driver log
+Spark wrote as plain text, exit 3. `sparkxray schemas show errors` gives each code's status as
+`x-exit-code`, and the code says which input failed.
 
 The root group reads whether a command asked for JSON from its words, before any parameter is
 parsed: `--json`, or `--format json`. A callback on `--json` would run only once parsing reached

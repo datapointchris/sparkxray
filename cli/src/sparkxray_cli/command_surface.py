@@ -43,8 +43,6 @@ def _command(path: tuple[str, ...], command: Any) -> dict[str, Any]:
         }
     elif any(_names_a_log(parameter) for parameter in command.params):
         exit_codes['3'] = 'the log could not be read' + _EXIT_3_BESIDE_AN_UNREAD_LOG.get(path, '')
-    if any(_names_a_log(parameter) for parameter in command.params):
-        exit_codes['4'] = 'the server LOG names did not answer, so the same command may succeed later'
     return {
         'path': list(path),
         'verb': path[-1],

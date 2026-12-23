@@ -67,4 +67,4 @@ def test_capabilities_hold_to_their_schema_and_carry_each_commands_flags_and_exi
     findings_list = next(command for command in document['commands'] if command['path'] == ['findings', 'list'])
     fail_on = next(flag for flag in findings_list['flags'] if flag['name'] == '--fail-on')
     assert (fail_on['type'], fail_on['default'], 'critical' in fail_on['choices']) == ('choice', 'high', True)
-    assert set(findings_list['exit_codes']) == {'0', '2', '3', '4'}
+    assert set(findings_list['exit_codes']) == {'0', '2', '3'}

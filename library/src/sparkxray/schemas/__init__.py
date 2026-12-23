@@ -223,9 +223,8 @@ def _errors_document() -> dict[str, Any]:
         'description': (
             'What a command prints on stderr when it refuses, asked for JSON by --json or --format json. Otherwise a library '
             'refusal prints the same content as a sentence, and a command line the parser refuses prints its own text. The command '
-            "exits with the code's x-exit-code: 2 when the input was wrong, 3 when a person must act, and 4 when a server did not "
-            'answer, so the same command may succeed later. A code is never reused or renumbered, and a retired one stays, marked '
-            'deprecated.'
+            "exits with the code's x-exit-code: 2 when the input was wrong, 3 when a person must act. A code is never reused or "
+            'renumbered, and a retired one stays, marked deprecated.'
         ),
         'type': 'object',
         'additionalProperties': False,

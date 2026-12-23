@@ -91,8 +91,7 @@ A finding's severity is `info`, `low`, `medium`, `high` or `critical`. Its rule 
 moves it a step by the share of the run its stage or query took. `findings list` exits 0 when no
 finding is at or above `--fail-on`, which defaults to `high`. It exits 3 when one is, or when the
 log cannot be read, and 2 on a usage error. `reports write` gates the same way, and `logs diff`
-does when given `--fail-on`. Every command given a log exits 4 when the server holding it did not
-answer, so a CI step can run it again. The step gates on the bar it names:
+does when given `--fail-on`. So a CI step gates on the bar it names:
 
 ```bash
 sparkxray findings list "$LOG" --fail-on critical
