@@ -21,7 +21,8 @@ class SparkxrayError(Exception):
     `field` names what the caller passed that failed, `valid` lists what would have been
     accepted there, and `hint` is the next thing to try. A hint starting `sparkxray` is a command
     that runs as written. `exit_code` is the status a command exits with on this error: 2 when
-    the input was wrong, 3 when a person must act.
+    the input was wrong, 3 when a person must act, and 4 when a server did not answer, so the
+    same command may succeed later.
     """
 
     code: ClassVar[str]
@@ -119,10 +120,10 @@ class AppBesideNonServerError(SparkxrayError):
 class UnreachableServerError(SparkxrayError):
     code = 'E-REST-001'
     raised_when = (
-        'a History Server or driver UI did not answer, answered 5xx after its retries, answered another error status, '
-        'or answered with what is not its REST API; names the URL and the last error'
+        'a History Server or driver UI did not answer, or answered 429 or 5xx, on every retry, so the same command may succeed later; '
+        'names the URL and the last error'
     )
-    exit_code = 3
+    exit_code = 4
 
 
 class UnknownApplicationError(SparkxrayError):
@@ -132,6 +133,15 @@ class UnknownApplicationError(SparkxrayError):
         'lists the most recent app ids it holds, or the attempts'
     )
     exit_code = 2
+
+
+class UnusableServerAnswerError(SparkxrayError):
+    code = 'E-REST-003'
+    raised_when = (
+        'a History Server or driver UI answered with a 4xx status other than 404 and 429, with what is not its REST API, '
+        'or with a zip holding a path outside the log; names the URL and the answer'
+    )
+    exit_code = 3
 
 
 class EnrichmentDeniedError(SparkxrayError):

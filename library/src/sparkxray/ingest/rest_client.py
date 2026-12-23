@@ -1,8 +1,8 @@
 """Every request sparkxray sends a Spark History Server or driver UI, through one httpx2 client per ingest.
 
 httpx2 is imported here alone, and only when a log is read over REST. At most `IN_FLIGHT`
-requests run at once. A connection error or a 5xx answer is retried 3 times, after 1 s, 2 s and
-4 s. The client sends no credentials: a server behind authentication is reached through a tunnel
+requests run at once. A connection error, a 429 or a 5xx is retried 3 times, after 1 s, 2 s and
+4 s, because each may pass on its own. The client sends no credentials: a server behind authentication is reached through a tunnel
 the caller already runs, such as an SSH port-forward or `kubectl port-forward`.
 """
 
@@ -21,6 +21,7 @@ from typing import TypeVar
 import httpx2
 
 from sparkxray.errors import UnreachableServerError
+from sparkxray.errors import UnusableServerAnswerError
 
 IN_FLIGHT = 4
 _TIMEOUT = httpx2.Timeout(60.0, connect=10.0)
@@ -60,7 +61,7 @@ class RestClient:
         try:
             return response.json()
         except ValueError as error:
-            raise UnreachableServerError(
+            raise UnusableServerAnswerError(
                 f'{url} answered with what is not JSON, so it is not the Spark REST API: {response.text[:200]!r}',
                 field='location',
                 hint='pass the address of a Spark History Server or driver UI',
@@ -98,7 +99,7 @@ class RestClient:
             return list(pool.map(function, items))
 
     def _retried(self, url: str, attempt: Callable[[], httpx2.Response]) -> httpx2.Response:
-        """The response of the first attempt that neither failed to connect nor answered a 5xx, or of the last."""
+        """The response of the first attempt that neither failed to connect nor answered a 429 or a 5xx, or of the last."""
         backoff = _FIRST_BACKOFF_SECONDS
         for retry in range(_RETRIES + 1):
             try:
@@ -111,17 +112,28 @@ class RestClient:
                         hint='check that the server is running and reachable, through a tunnel where it needs one',
                     ) from error
             else:
-                if response.status_code < 500 or retry == _RETRIES:
+                if not _may_pass(response) or retry == _RETRIES:
                     return response
             time.sleep(backoff)
             backoff *= 2
         raise AssertionError('unreachable: the last retry returns or raises')
 
 
+def _may_pass(response: httpx2.Response) -> bool:
+    """Whether the status is one a busy or restarting server sends, so the same request may succeed later."""
+    return response.status_code == 429 or response.status_code >= 500
+
+
 def _refuse_status(url: str, response: httpx2.Response) -> None:
-    if response.status_code >= 400:
+    if response.status_code < 400:
+        return  # its body may be a stream already read to its end, so nothing below may quote it
+    answer = f'{url} answered {response.status_code}: {response.text[:200]!r}'
+    if _may_pass(response):
         raise UnreachableServerError(
-            f'{url} answered {response.status_code}: {response.text[:200]!r}',
+            f'{answer}, after {_RETRIES} retries',
             field='location',
-            hint='a server behind authentication is reached through a tunnel that signs in for you',
+            hint='run the same command again once the server is less busy or is fixed',
         )
+    raise UnusableServerAnswerError(
+        answer, field='location', hint='a server behind authentication is reached through a tunnel that signs in for you'
+    )
