@@ -47,9 +47,12 @@ if TYPE_CHECKING:
 Thresholds = Mapping[str, Mapping[str, object]]
 
 _SCOPE_FIELDS = frozenset(field.name for field in dc.fields(FindingScope)) - {'app_id'}
+# Each rule scope whose findings are weighed by wall time, and whose wall time that is. A finding
+# about anything else keeps its rule's grade.
+WEIGHED_SCOPES: Mapping[str, str] = {'stage': 'stage', 'sql_execution': 'sql_execution', 'plan_node': 'sql_execution'}
 # A scope under this share of the application's wall time drops a grade, and one over the other rises one.
-_MINOR_SHARE = 0.05
-_MAJOR_SHARE = 0.5
+MINOR_WALL_SHARE = 0.05
+MAJOR_WALL_SHARE = 0.5
 
 # Only explain(mode='cost') text prints the optimizer's estimates, so no event log can feed a rule reading them.
 _LOG_SIGNALS: frozenset[Signal] = frozenset(SIGNALS) - {'plan_estimates'}
@@ -386,11 +389,8 @@ def _finding(rule: Rule, row: Mapping[str, Any], applied: Mapping[str, AppliedTh
     reason = values.pop('confidence_reason', None)
     scope = _scope({key: values.pop(key) for key in list(values) if key in _SCOPE_FIELDS}, given)
     evidence = {key: _evidence(rule, key, value) for key, value in values.items()}
-    share_level, share_id = {
-        'stage': ('stage', scope.stage_id),
-        'sql_execution': ('sql_execution', scope.sql_execution_id),
-        'plan_node': ('sql_execution', scope.sql_execution_id),
-    }.get(rule.scope, ('', None))
+    share_level = WEIGHED_SCOPES.get(rule.scope, '')
+    share_id = {'stage': scope.stage_id, 'sql_execution': scope.sql_execution_id}.get(share_level)
     share = None if share_id is None else given.shares.get((share_level, share_id))
     if share is not None:
         evidence[f'{share_level}_wall_share'] = share
@@ -487,8 +487,8 @@ def _weighed(severity: Severity, share: float | None) -> Severity:
     if share is None or severity == 'info':
         return severity
     index = SEVERITIES.index(severity)
-    if share < _MINOR_SHARE:
+    if share < MINOR_WALL_SHARE:
         index = max(index - 1, SEVERITIES.index('low'))
-    elif share > _MAJOR_SHARE:
+    elif share > MAJOR_WALL_SHARE:
         index = min(index + 1, len(SEVERITIES) - 1)
     return SEVERITIES[index]

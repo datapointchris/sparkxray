@@ -12,9 +12,11 @@ from rich.text import Text
 from sparkxray.rules import LessonExample
 from sparkxray.rules import catalog
 from sparkxray.rules import rule_lesson
+from sparkxray.rules.analysis import WEIGHED_SCOPES
 
 from sparkxray_cli import render
 from sparkxray_cli.findings import print_thresholds
+from sparkxray_cli.shared_parameters import SEVERITY_WEIGHING_HELP
 from sparkxray_cli.shared_parameters import JsonOption
 from sparkxray_cli.shared_parameters import ThresholdFileOption
 from sparkxray_cli.shared_parameters import ThresholdOption
@@ -118,13 +120,9 @@ def show(
     print_thresholds(lesson.thresholds)
     ladder = [{'severity': severity, 'when': when} for severity, when in record['severity_ladder'].items()]
     render.print_records(ladder, ('severity', 'when'), title='Severity')
-    if lesson.rule.scope in ('stage', 'sql_execution', 'plan_node'):
-        render.stdout.print(
-            Text(
-                'A finding moves one step from this grade by the share of the wall time its stage or SQL execution took: '
-                'down below 5%, up above 50%. info never moves, and nothing drops below low.'
-            )
-        )
+    if lesson.rule.scope in WEIGHED_SCOPES:
+        weighing = 'A finding moves one step from this grade by the share of the wall time its stage or SQL execution took'
+        render.stdout.print(Text(f'{weighing}: {SEVERITY_WEIGHING_HELP}'))
         render.stdout.print()
     render.stdout.print(Markdown(lesson.text))
     if lesson.example is not None:

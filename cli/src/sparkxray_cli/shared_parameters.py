@@ -8,6 +8,9 @@ from typing import get_args
 
 import typer
 from sparkxray.rules import Severity
+from sparkxray.rules.analysis import MAJOR_WALL_SHARE
+from sparkxray.rules.analysis import MINOR_WALL_SHARE
+from sparkxray.rules.rule import threshold_in_prose
 
 LOG_HELP = (
     'A log file or directory, an s3:// URI to one, the http(s):// address of a History Server or driver UI or of an '
@@ -48,6 +51,11 @@ ThresholdOption = Annotated[
 # 80-column help screen. Its help names the levels instead, read from the type so they cannot drift.
 _SEVERITIES = get_args(Severity)
 SEVERITY_LEVELS_HELP = f'SEVERITY is {", ".join(_SEVERITIES[:-1])} or {_SEVERITIES[-1]}, lowest first.'
+# How a finding's wall time moves its rule's grade, at the bars the rules engine weighs it by.
+SEVERITY_WEIGHING_HELP = (
+    f'down below {threshold_in_prose("fraction", MINOR_WALL_SHARE)}, up above {threshold_in_prose("fraction", MAJOR_WALL_SHARE)}. '
+    'info never moves, and nothing drops below low.'
+)
 FailOnOption = Annotated[
     Severity,
     typer.Option(

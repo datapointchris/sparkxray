@@ -64,7 +64,7 @@
         },
         "rule_id": {"type": "string", "pattern": "^[a-z]+\\.[a-z0-9]+(-[a-z0-9]+)*$", "description": "The rule that found it, as rules list names it."},
         "rule_version": {"type": "integer", "minimum": 1, "description": "Rises whenever what the rule reports changes."},
-        "severity": {"$ref": "#/$defs/severity", "description": "base_severity moved one step by the scope's share of the application's wall time: down below 5%, up above 50%. info never moves, and nothing drops below low."},
+        "severity": {"$ref": "#/$defs/severity", "description": "base_severity moved one step by the scope's share of the application's wall time: down for a small share, up for a large one, at the bars sparkxray rules show gives. info never moves, and nothing drops below low."},
         "base_severity": {"$ref": "#/$defs/severity", "description": "The rule's own grade."},
         "title": {"type": "string", "description": "One line saying what was found, with its numbers."},
         "scope": {"$ref": "#/$defs/scope"},

@@ -19,6 +19,7 @@ from sparkxray_cli import render
 from sparkxray_cli.log_opening import analyze_log
 from sparkxray_cli.log_opening import open_log
 from sparkxray_cli.shared_parameters import SEVERITY_LEVELS_HELP
+from sparkxray_cli.shared_parameters import SEVERITY_WEIGHING_HELP
 from sparkxray_cli.shared_parameters import FailOnOption
 from sparkxray_cli.shared_parameters import JsonOption
 from sparkxray_cli.shared_parameters import LimitOption
@@ -56,7 +57,45 @@ RuleOption = Annotated[
 ]
 
 
-@app.command('list', no_args_is_help=True)
+LIST_HELP = f"""Run the rules over a log and list what they found, the most wall time a fix could recover first.
+
+A rule that cannot estimate that time leaves impact blank, and those findings follow, by
+severity. A finding id is the rule id, a colon, and what the finding is about: `s4` is stage
+4, `e0` is SQL execution 0, `e0n9` is node n9 of that execution's last plan, `x3` is executor
+3, and `app` is the whole application.
+
+A finding's severity is its rule's grade, moved one step by the share of the run's wall time
+its stage or SQL execution took: {SEVERITY_WEIGHING_HELP}
+`findings show` gives the rule's own grade as base_severity.
+
+Exits 0 when no finding reaches `--fail-on`, 2 on a usage error, and 3 when one does or the
+log could not be read. Under `--json`, an exit 3 with nothing on stdout means the log was not
+read. So `sparkxray findings list LOG` gates a CI step on high findings as it stands, and
+`--fail-on critical` gates on critical ones alone. A finding below the bar is listed and never
+fails the step. `--json` carries the gate it was judged by.
+
+Examples:
+
+```text
+# what slowed the run, costliest first
+sparkxray findings list ./eventlog.zstd
+# only what needs fixing first
+sparkxray findings list ./eventlog.zstd --min-severity high
+# whether one problem came back
+sparkxray findings list ./eventlog.zstd --rule stage.task-skew
+# judge skew more leniently for this job
+sparkxray findings list ./eventlog.zstd --threshold stage.task-skew.ratio=8
+# judge by the thresholds kept beside the job
+sparkxray findings list ./eventlog.zstd --thresholds thresholds.toml
+# a CI step that fails on critical findings alone
+sparkxray findings list ./eventlog.zstd --fail-on critical
+# every finding and the gate, for a program
+sparkxray findings list ./eventlog.zstd --json
+```
+"""
+
+
+@app.command('list', no_args_is_help=True, help=LIST_HELP)
 def list_findings(
     log: LogArgument,
     rule: RuleOption = None,
@@ -75,42 +114,6 @@ def list_findings(
     limit: LimitOption = None,
     as_json: JsonOption = False,
 ) -> None:
-    """Run the rules over a log and list what they found, the most wall time a fix could recover first.
-
-    A rule that cannot estimate that time leaves impact blank, and those findings follow, by
-    severity. A finding id is the rule id, a colon, and what the finding is about: `s4` is stage
-    4, `e0` is SQL execution 0, `e0n9` is node n9 of that execution's last plan, `x3` is executor
-    3, and `app` is the whole application.
-
-    A finding's severity is its rule's grade, moved one step by the share of the run's wall time
-    its stage or SQL execution took: down below 5%, up above 50%. info never moves, and nothing
-    drops below low. `findings show` gives the rule's own grade as base_severity.
-
-    Exits 0 when no finding reaches `--fail-on`, 2 on a usage error, and 3 when one does or the
-    log could not be read. Under `--json`, an exit 3 with nothing on stdout means the log was not
-    read. So `sparkxray findings list LOG` gates a CI step on high findings as it stands, and
-    `--fail-on critical` gates on critical ones alone. A finding below the bar is listed and never
-    fails the step. `--json` carries the gate it was judged by.
-
-    Examples:
-
-    ```text
-    # what slowed the run, costliest first
-    sparkxray findings list ./eventlog.zstd
-    # only what needs fixing first
-    sparkxray findings list ./eventlog.zstd --min-severity high
-    # whether one problem came back
-    sparkxray findings list ./eventlog.zstd --rule stage.task-skew
-    # judge skew more leniently for this job
-    sparkxray findings list ./eventlog.zstd --threshold stage.task-skew.ratio=8
-    # judge by the thresholds kept beside the job
-    sparkxray findings list ./eventlog.zstd --thresholds thresholds.toml
-    # a CI step that fails on critical findings alone
-    sparkxray findings list ./eventlog.zstd --fail-on critical
-    # every finding and the gate, for a program
-    sparkxray findings list ./eventlog.zstd --json
-    ```
-    """
     analysis = analyze_log(open_log(log), rule, threshold, thresholds)
     gate = analysis.gate(fail_on)
     listed = analysis.narrowed(min_severity=min_severity, limit=limit)
