@@ -47,7 +47,7 @@ from sparkxray.cache_directory import used
 from sparkxray.errors import AmbiguousLocationError
 from sparkxray.errors import NoEventLogError
 from sparkxray.errors import UnknownApplicationError
-from sparkxray.errors import UnreachableServerError
+from sparkxray.errors import UnusableServerAnswerError
 from sparkxray.ingest.layouts import ListedFile
 
 if TYPE_CHECKING:
@@ -264,7 +264,7 @@ def _unpacked(archive: Path, files: Path, url: str) -> bool:
         for member in members:
             parts = PurePosixPath(member.filename).parts
             if not parts or member.filename.startswith('/') or '\\' in member.filename or any(part in ('.', '..') for part in parts):
-                raise UnreachableServerError(
+                raise UnusableServerAnswerError(
                     f'{url} answered a zip holding {member.filename!r}, a path outside the log it was asked for', field='location'
                 )
             target = files.joinpath(*parts)
@@ -274,8 +274,8 @@ def _unpacked(archive: Path, files: Path, url: str) -> bool:
     return bool(members)
 
 
-def _not_rest(url: str) -> UnreachableServerError:
-    return UnreachableServerError(
+def _not_rest(url: str) -> UnusableServerAnswerError:
+    return UnusableServerAnswerError(
         f'{url} answered with what is not the Spark REST API',
         field='location',
         hint='pass the address of a Spark History Server or driver UI',

@@ -66,7 +66,8 @@ def write(
 
     Exits 0 when no finding reaches `--fail-on` and 3 when one does, and the report is written in
     both cases, stating the verdict. Exits 2 on a usage error, and 3 when the log could not be read
-    or `--out` could not be written.
+    or `--out` could not be written. Exits 4 when the server LOG names did not answer, so the same
+    command may succeed later.
 
     Examples:
 

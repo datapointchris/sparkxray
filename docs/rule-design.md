@@ -50,7 +50,8 @@ CI job gates on the severity it names, and a scheduled report stays green while 
 findings.
 
 A failed gate and an unreadable log share exit 3, because each needs a person to look. Neither is
-a difference the tool could repair on its own, which is what a separate exit 1 would mean.
+a difference the tool could repair on its own, which is what a separate exit 1 would mean. A
+server that did not answer exits 4, because running the command again may be enough.
 
 The gate is judged before `--min-severity` and `--limit` narrow the list. So `-n 0` prints no
 finding and still exits 3 on a high one. A gate judged after narrowing would pass a run by hiding
