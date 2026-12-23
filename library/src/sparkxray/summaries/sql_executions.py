@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import dataclasses as dc
+from collections.abc import Mapping
 from typing import Any
 
 from sparkxray.errors import NotInRunError
 from sparkxray.plan.aqe_changes import AqeChanges
 from sparkxray.plan.aqe_changes import aqe_changes
+from sparkxray.plan.tree import Plan
 from sparkxray.summaries.ordering import ordered_rows
 from sparkxray.tables.registry import WALL_SHARES_SQL
 from sparkxray.tables.relations import Tables
@@ -120,3 +122,13 @@ def sql_detail(tables: Tables, execution_id: int) -> SqlExecutionDetail:
         changes = aqe_changes(tables.plan(execution_id, 0), final, metrics, update_count=final.version)
     jobs, operators = rows_of(tables.query(_JOBS_SQL, parameters)), rows_of(tables.query(_OPERATORS_SQL, parameters))
     return SqlExecutionDetail(execution, jobs, operators, changes)
+
+
+def every_aqe_changes(tables: Tables, last_plans: Mapping[int, Plan]) -> dict[int, AqeChanges]:
+    """What AQE changed in each execution it re-planned, by execution id. `last_plans` is `Tables.last_plans()`."""
+    metrics = tables.node_metric_totals()
+    return {
+        execution_id: aqe_changes(first, last, metrics.get(execution_id, {}), update_count=last.version)
+        for execution_id, first in tables.replanned_first_plans().items()
+        if (last := last_plans.get(execution_id)) is not None
+    }

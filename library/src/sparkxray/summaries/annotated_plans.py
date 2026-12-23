@@ -13,10 +13,12 @@ from __future__ import annotations
 import dataclasses as dc
 import itertools
 from collections.abc import Iterable
+from collections.abc import Mapping
 from typing import Any
 
 from sparkxray.plan import labels
 from sparkxray.plan import node_fields
+from sparkxray.plan.tree import Plan
 from sparkxray.plan.tree import PlanNode
 from sparkxray.plan.tree import PlanSource
 from sparkxray.rules.findings import Finding
@@ -32,28 +34,36 @@ _CUT_MARK = '…'
 
 _EXECUTION_SQL = f'SELECT * FROM ({SQL_SUMMARIES_SQL}) WHERE execution_id = $execution_id'
 
-_EXECUTION_STAGES_SQL = """
-SELECT DISTINCT job_stages.stage_id
-FROM (SELECT unnest(stage_ids) AS stage_id FROM jobs WHERE sql_execution_id = $execution_id) AS job_stages
+# Each query below reads one execution, or every one where $execution_id is NULL. A plan version is
+# $version, or each execution's last where it is NULL.
+_CHOSEN_EXECUTION = '(CAST($execution_id AS BIGINT) IS NULL OR execution_id = $execution_id)'
+_CHOSEN_VERSION = 'plan_version = coalesce(CAST($version AS BIGINT), plan_version_count - 1)'
+
+_EXECUTION_STAGES_SQL = f"""
+SELECT execution_id, list_sort(list(DISTINCT stage_id))
+FROM (SELECT sql_execution_id AS execution_id, unnest(stage_ids) AS stage_id FROM jobs WHERE sql_execution_id IS NOT NULL) AS job_stages
 JOIN (SELECT DISTINCT stage_id FROM stages) AS ran USING (stage_id)
-ORDER BY 1
+WHERE {_CHOSEN_EXECUTION}
+GROUP BY execution_id
 """
 
-_NODE_STAGES_SQL = """
-SELECT node_id, list(stage_id ORDER BY stage_id) FROM node_stages WHERE execution_id = $execution_id GROUP BY node_id
+_NODE_STAGES_SQL = f"""
+SELECT execution_id, node_id, list(stage_id ORDER BY stage_id) FROM node_stages WHERE {_CHOSEN_EXECUTION} GROUP BY execution_id, node_id
 """
 
-_NODE_METRICS_SQL = """
-SELECT node_id, metric_name, metric_type, unit, CASE WHEN accumulator_id IS NOT NULL THEN coalesce(value_count, 0) END,
+_NODE_METRICS_SQL = f"""
+SELECT execution_id, node_id, metric_name, metric_type, unit, CASE WHEN accumulator_id IS NOT NULL THEN coalesce(value_count, 0) END,
   total, min, median, max, max_stage_id, max_task_id
-FROM plan_node_metrics
-WHERE execution_id = $execution_id AND plan_version = $version
-QUALIFY row_number() OVER (PARTITION BY node_id, metric_name ORDER BY accumulator_id) = 1
+FROM plan_node_metrics JOIN sql_executions USING (execution_id)
+WHERE {_CHOSEN_EXECUTION} AND {_CHOSEN_VERSION}
+QUALIFY row_number() OVER (PARTITION BY execution_id, node_id, metric_name ORDER BY accumulator_id) = 1
+ORDER BY execution_id, node_id, metric_name
 """
 
 _OWN_SPILLS_SQL = f"""
 WITH {OWN_SPILLS_CTE}
-SELECT node_id, own_spill_bytes FROM own_spills WHERE execution_id = $execution_id AND plan_version = $version
+SELECT execution_id, node_id, own_spill_bytes FROM own_spills JOIN sql_executions USING (execution_id)
+WHERE {_CHOSEN_EXECUTION} AND {_CHOSEN_VERSION}
 """
 
 
@@ -366,25 +376,63 @@ def annotated_plan(tables: Tables, execution_id: int, *, version: int | None = N
     An execution, or a version of it, that the run holds no plan for raises `NotInRunError`.
     """
     plan = tables.plan(execution_id, version)
+    execution = rows_of(tables.query(_EXECUTION_SQL, {'execution_id': execution_id})).to_json()[0]
+    return _annotated(plan, execution, _PlanNumbers.read(tables, execution_id, plan.version))
+
+
+def annotated_last_plans(tables: Tables, executions: Iterable[dict[str, Any]], last_plans: Mapping[int, Plan]) -> dict[int, AnnotatedPlan]:
+    """Each execution's last plan with its numbers, by execution id, as `annotated_plan` gives one. The tables are read once for all.
+
+    `executions` holds rows of `sql_summaries`, and `last_plans` is `Tables.last_plans()`. An
+    execution with no plan there is left out.
+    """
+    numbers = _PlanNumbers.read(tables)
+    return {
+        execution['execution_id']: _annotated(last_plans[execution['execution_id']], execution, numbers)
+        for execution in executions
+        if execution['execution_id'] in last_plans
+    }
+
+
+@dc.dataclass(frozen=True, slots=True)
+class _PlanNumbers:
+    """What the tables measured of some executions' plans, by execution id, or by execution id and node number."""
+
+    stage_ids: Mapping[int, tuple[int, ...]]
+    node_stages: Mapping[tuple[int, int], tuple[int, ...]]
+    metrics: Mapping[tuple[int, int], Mapping[str, NodeMetric]]
+    own_spills: Mapping[tuple[int, int], float]
+
+    @classmethod
+    def read(cls, tables: Tables, execution_id: int | None = None, version: int | None = None) -> _PlanNumbers:
+        """One execution's numbers in one plan version, or where neither is given, every execution's in its last."""
+        chosen = {'execution_id': execution_id}
+        metrics: dict[tuple[int, int], dict[str, NodeMetric]] = {}
+        for held_id, node_id, name, *values in tables.query(_NODE_METRICS_SQL, {**chosen, 'version': version}).fetchall():
+            metrics.setdefault((held_id, node_id), {})[name] = NodeMetric(name, *values)
+        own_spills = tables.query(_OWN_SPILLS_SQL, {**chosen, 'version': version}).fetchall()
+        return cls(
+            stage_ids={held_id: tuple(stages) for held_id, stages in tables.query(_EXECUTION_STAGES_SQL, chosen).fetchall()},
+            node_stages={
+                (held_id, node_id): tuple(stages) for held_id, node_id, stages in tables.query(_NODE_STAGES_SQL, chosen).fetchall()
+            },
+            metrics=metrics,
+            own_spills={(held_id, node_id): spilled for held_id, node_id, spilled in own_spills},
+        )
+
+
+def _annotated(plan: Plan, execution: dict[str, Any], numbers: _PlanNumbers) -> AnnotatedPlan:
+    execution_id = execution['execution_id']
     shown = plan.version if plan.version is not None else 0
-    parameters = {'execution_id': execution_id}
-    execution = rows_of(tables.query(_EXECUTION_SQL, parameters)).to_json()[0]
     last_version = int(execution['plan_version_count']) - 1
-    stage_ids = tuple(row[0] for row in tables.query(_EXECUTION_STAGES_SQL, parameters).fetchall())
-    node_stages: dict[int, tuple[int, ...]] = {}
-    if shown == last_version:
-        node_stages = {node_id: tuple(stages) for node_id, stages in tables.query(_NODE_STAGES_SQL, parameters).fetchall()}
-    metrics: dict[int, dict[str, NodeMetric]] = {}
-    for node_id, name, *values in tables.query(_NODE_METRICS_SQL, {**parameters, 'version': shown}).fetchall():
-        metrics.setdefault(node_id, {})[name] = NodeMetric(name, *values)
-    own_spills = dict(tables.query(_OWN_SPILLS_SQL, {**parameters, 'version': shown}).fetchall())
+    node_stages = numbers.node_stages if shown == last_version else {}
     hosted: dict[int, list[HostedSubquery]] = {}
     for part in plan.parts():
         if part.host is not None and part.plan.nodes:
             hosted.setdefault(part.host, []).append(HostedSubquery(part.plan.subquery_id, part.first_number))
     nodes = []
     for each in plan.numbered():
-        node, declared = each.node, metrics.get(each.number, {})
+        node, declared = each.node, numbers.metrics.get((execution_id, each.number), {})
         names = dict.fromkeys(ref.name for ref in node.metrics if ref.name in declared) or dict.fromkeys(declared)
         stats = node.runtime_stats
         nodes.append(
@@ -400,10 +448,11 @@ def annotated_plan(tables: Tables, execution_id: int, *, version: int | None = N
                 runtime_size_bytes=None if stats is None else stats.size_bytes,
                 runtime_row_count=None if stats is None else stats.row_count,
                 metrics=tuple(declared[name] for name in names),
-                own_spill_bytes=own_spills.get(each.number),
-                stage_ids=node_stages.get(each.number, ()),
+                own_spill_bytes=numbers.own_spills.get((execution_id, each.number)),
+                stage_ids=node_stages.get((execution_id, each.number), ()),
             )
         )
+    stage_ids = numbers.stage_ids.get(execution_id, ())
     return AnnotatedPlan(execution, shown, last_version, plan.is_final, plan.truncated, plan.source, stage_ids, tuple(nodes))
 
 

@@ -22,7 +22,6 @@ from typing import Literal
 
 from sparkxray.cache_directory import installed_version
 from sparkxray.cache_directory import written_whole
-from sparkxray.errors import NotInRunError
 from sparkxray.errors import ReportWriteError
 from sparkxray.ingest.event_log import EventLog
 from sparkxray.plan.aqe_changes import AqeChanges
@@ -34,10 +33,10 @@ from sparkxray.rules.findings import Finding
 from sparkxray.rules.rule import Severity
 from sparkxray.rules.spark_settings import RuleSetting
 from sparkxray.summaries.annotated_plans import AnnotatedPlan
-from sparkxray.summaries.annotated_plans import annotated_plan
+from sparkxray.summaries.annotated_plans import annotated_last_plans
 from sparkxray.summaries.application import application_detail
 from sparkxray.summaries.executors import executor_summaries
-from sparkxray.summaries.sql_executions import sql_detail
+from sparkxray.summaries.sql_executions import every_aqe_changes
 from sparkxray.summaries.sql_executions import sql_summaries
 from sparkxray.summaries.stages import stage_summaries
 from sparkxray.tables.registry import CORE_TIME_CTES
@@ -291,20 +290,19 @@ def build_report(log: EventLog, analysis: Analysis | None = None, fail_on: Sever
     ingest = manifest.ingest
     usage = rows_of(tables.query(_USAGE_SQL)).to_json()
     modified = {row['execution_id']: row['modified_configs'] or {} for row in rows_of(tables.query(_MODIFIED_CONFIGS_SQL)).to_json()}
+    summaries, last_plans = sql_summaries(tables).to_json(), tables.last_plans()
+    plans, changes = annotated_last_plans(tables, summaries, last_plans), every_aqe_changes(tables, last_plans)
     executions = []
-    for execution in sql_summaries(tables).to_json():
+    for execution in summaries:
         execution_id = execution['execution_id']
-        try:
-            plan: AnnotatedPlan | None = annotated_plan(tables, execution_id).with_findings(found.findings)
-        except NotInRunError:
-            plan = None
+        plan = plans[execution_id].with_findings(found.findings) if execution_id in plans else None
         about = (
             tuple(finding.finding_id for finding in plan.findings)
             if plan is not None
             else tuple(finding.finding_id for finding in found.findings if finding.scope.sql_execution_id == execution_id)
         )
-        changes = sql_detail(tables, execution_id).aqe_changes if execution['plan_version_count'] > 1 else None
-        executions.append(SqlSummary(execution, dict(sorted(modified.get(execution_id, {}).items())), about, changes, plan))
+        configs = dict(sorted(modified.get(execution_id, {}).items()))
+        executions.append(SqlSummary(execution, configs, about, changes.get(execution_id), plan))
     named: set[str] = set()
     for finding in found.findings:
         for step in finding.remediation:

@@ -193,12 +193,22 @@ class Tables:
 
     def last_plans(self) -> dict[int, Plan]:
         """Each SQL execution's last plan, read from the event that logged it as `sparkxray.plan.last_plans` reads it."""
-        rows = self.connection.execute(
+        return self._plans(
             'SELECT execution_id, plan_version_count - 1, final_plan_json, final_plan_text FROM sql_executions '
             'WHERE plan_version_count > 0 ORDER BY execution_id'
-        ).fetchall()
+        )
+
+    def replanned_first_plans(self) -> dict[int, Plan]:
+        """Version 0 of the plan of each SQL execution AQE re-planned, by execution id."""
+        return self._plans(
+            'SELECT execution_id, plan_version, plan_json, plan_text FROM plan_versions JOIN sql_executions USING (execution_id) '
+            'WHERE plan_version = 0 AND plan_version_count > 1 ORDER BY execution_id'
+        )
+
+    def _plans(self, sql: str) -> dict[int, Plan]:
+        """The plan of each row that carries one, by execution id. A row is an execution id, a version, and the plan's JSON and text."""
         plans = {}
-        for execution_id, version, info, text in rows:
+        for execution_id, version, info, text in self.connection.execute(sql).fetchall():
             event = {'sparkPlanInfo': json.loads(info) if info is not None else None, 'physicalPlanDescription': text}
             plan = plan_for_event(event, execution_id, version)
             if plan is not None:
