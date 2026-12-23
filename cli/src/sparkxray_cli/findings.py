@@ -68,8 +68,8 @@ A finding's severity is its rule's grade, moved one step by the share of the run
 its stage or SQL execution took: {SEVERITY_WEIGHING_HELP}
 `findings show` gives the rule's own grade as base_severity.
 
-Exits 0 when no finding reaches `--fail-on`, 2 on a usage error, and 3 when one does or the
-log could not be read. Exits 4 when the server LOG names did not answer, so the same command
+Exits 0 when no finding reaches `--fail-on`, 2 on a usage error or when LOG holds no log, and
+3 when a finding reaches it or the log could not be read. Exits 4 when the server LOG names did not answer, so the same command
 may succeed later. Under `--json`, an exit 3 with nothing on stdout means the log was not
 read. So `sparkxray findings list LOG` gates a CI step on high findings as it stands, and
 `--fail-on critical` gates on critical ones alone. A finding below the bar is listed and never

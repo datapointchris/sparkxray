@@ -75,7 +75,7 @@ class NoEventLogError(SparkxrayError):
         'the path or prefix holds no event log, listing up to ten of the files it holds; '
         "or it names neither a path nor a cached log's app id, listing the cached app ids"
     )
-    exit_code = 3
+    exit_code = 2
 
 
 class AwsDeniedError(SparkxrayError):
@@ -171,7 +171,7 @@ class NoGlueMetricsError(SparkxrayError):
 class NoDriverLogError(SparkxrayError):
     code = 'E-ENRICH-004'
     raised_when = 'a driver log names no file, S3 object or CloudWatch Logs stream that exists'
-    exit_code = 3
+    exit_code = 2
 
 
 class UnknownRuleError(SparkxrayError):

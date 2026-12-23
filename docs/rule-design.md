@@ -45,13 +45,14 @@ ends with the run.
 ## The gate judges every finding, whatever the listing shows
 
 `Analysis.gate(fail_on)` names each finding at or above a severity, by `finding_id`. `findings
-list` exits 0 when none is, 3 when one is or the log cannot be read, and 2 on a usage error. So a
-CI job gates on the severity it names, and a scheduled report stays green while it lists medium
-findings.
+list` exits 0 when none is, 3 when one is or the log cannot be read, and 2 on a usage error or a
+location that holds no log. So a CI job gates on the severity it names, and a scheduled report
+stays green while it lists medium findings.
 
 A failed gate and an unreadable log share exit 3, because each needs a person to look. Neither is
 a difference the tool could repair on its own, which is what a separate exit 1 would mean. A
-server that did not answer exits 4, because running the command again may be enough.
+mistyped path exits 2 instead, so it never reads as a failed gate. A server that did not answer
+exits 4, because running the command again may be enough.
 
 The gate is judged before `--min-severity` and `--limit` narrow the list. So `-n 0` prints no
 finding and still exits 3 on a high one. A gate judged after narrowing would pass a run by hiding

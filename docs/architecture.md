@@ -547,12 +547,12 @@ the bar. One taking a log exits 3 when the log cannot be read, and 4 when the se
 did not answer. A log parameter shows as `LOG`, or `LOG_<role>` where a command takes two.
 
 A refusal exits with its error's own status: 2 where the input was wrong, 3 where a person must
-act, and 4 where the same command may succeed later. So a location holding several logs exits 2.
-A log that does not decode, and a driver log Spark wrote as plain text, exit 3. A server that
-never answered, or answered 429 or 5xx on every retry, exits 4. One that answered 401, or with a
-page that is not the REST API, exits 3, because the next run meets the same answer.
-`sparkxray schemas show errors` gives each code's status as `x-exit-code`, and the code says which
-input failed.
+act, and 4 where the same command may succeed later. So a location holding no log, or several,
+exits 2, and so does a driver log's location that names nothing. A log that does not decode, and a
+driver log Spark wrote as plain text, exit 3. A server that never answered, or answered 429 or 5xx
+on every retry, exits 4. One that answered 401, or with a page that is not the REST API, exits 3,
+because the next run meets the same answer. `sparkxray schemas show errors` gives each code's
+status as `x-exit-code`, and the code says which input failed.
 
 The root group reads whether a command asked for JSON from its words, before any parameter is
 parsed: `--json`, or `--format json`. A callback on `--json` would run only once parsing reached

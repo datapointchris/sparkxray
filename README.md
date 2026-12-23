@@ -90,9 +90,10 @@ inside its own column. On a narrow terminal each row prints as a block of field 
 A finding's severity is `info`, `low`, `medium`, `high` or `critical`. Its rule grades it, then
 moves it a step by the share of the run its stage or query took. `findings list` exits 0 when no
 finding is at or above `--fail-on`, which defaults to `high`. It exits 3 when one is, or when the
-log cannot be read, and 2 on a usage error. `reports write` gates the same way, and `logs diff`
-does when given `--fail-on`. Every command given a log exits 4 when the server holding it did not
-answer, so a CI step can run it again. The step gates on the bar it names:
+log cannot be read. It exits 2 on a usage error, or when the location holds no log, as a mistyped
+path does. `reports write` gates the same way, and `logs diff` does when given `--fail-on`. Every
+command given a log exits 4 when the server holding it did not answer, so a CI step can run it
+again. The step gates on the bar it names:
 
 ```bash
 sparkxray findings list "$LOG" --fail-on critical

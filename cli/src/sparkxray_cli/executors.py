@@ -160,9 +160,9 @@ def simulate_executors(
     ran in, which happens only where a thread pool ran two queries at once. retry_run_ms is the
     run time of retried and speculative task attempts, which the model leaves out.
 
-    Exits 0 when it ran and 2 on a usage error. Exits 3 when the log could not be read, or its
-    stages could not be replayed. Exits 4 when the server LOG names did not answer, so the same
-    command may succeed later.
+    Exits 0 when it ran and 2 on a usage error or when LOG holds no log. Exits 3 when the log
+    could not be read, or its stages could not be replayed. Exits 4 when the server LOG names did
+    not answer, so the same command may succeed later.
 
     Examples:
 

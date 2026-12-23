@@ -260,10 +260,10 @@ def diff(
     64 MiB for a size, and 1 for a ratio. Any other metric's floor is the 10% alone. The view
     counts the rest, and `--json` carries every row.
 
-    Exits 0 when it ran, whatever changed, and 2 on a usage error. Exits 3 when `--fail-on` is
-    given and LOG_B has a finding at or above it that is new or was below it in LOG_A, or when a
-    log could not be read. Exits 4 when the server a log is on did not answer, so the same command
-    may succeed later.
+    Exits 0 when it ran, whatever changed, and 2 on a usage error or when a location holds no log.
+    Exits 3 when `--fail-on` is given and LOG_B has a finding at or above it that is new or was
+    below it in LOG_A, or when a log could not be read. Exits 4 when the server a log is on did not
+    answer, so the same command may succeed later.
 
     Examples:
 
