@@ -17,7 +17,6 @@ from typing import Any
 
 from sparkxray.plan import labels
 from sparkxray.plan import node_fields
-from sparkxray.plan.tree import Plan
 from sparkxray.plan.tree import PlanNode
 from sparkxray.plan.tree import PlanSource
 from sparkxray.rules.findings import Finding
@@ -379,14 +378,12 @@ def annotated_plan(tables: Tables, execution_id: int, *, version: int | None = N
     for node_id, name, *values in tables.query(_NODE_METRICS_SQL, {**parameters, 'version': shown}).fetchall():
         metrics.setdefault(node_id, {})[name] = NodeMetric(name, *values)
     own_spills = dict(tables.query(_OWN_SPILLS_SQL, {**parameters, 'version': shown}).fetchall())
-    roots = _subquery_roots(plan)
     hosted: dict[int, list[HostedSubquery]] = {}
-    numbered = plan.numbered()
-    for each in numbered:
-        if each.number in roots and each.parent is not None:
-            hosted.setdefault(each.parent, []).append(HostedSubquery(roots[each.number], each.number))
+    for part in plan.parts():
+        if part.host is not None and part.plan.nodes:
+            hosted.setdefault(part.host, []).append(HostedSubquery(part.plan.subquery_id, part.first_number))
     nodes = []
-    for each in numbered:
+    for each in plan.numbered():
         node, declared = each.node, metrics.get(each.number, {})
         names = dict.fromkeys(ref.name for ref in node.metrics if ref.name in declared) or dict.fromkeys(declared)
         stats = node.runtime_stats
@@ -412,20 +409,3 @@ def annotated_plan(tables: Tables, execution_id: int, *, version: int | None = N
 
 def _is_join(node: PlanNode) -> bool:
     return node.operator.endswith('Join') or node.operator == 'CartesianProduct'
-
-
-def _subquery_roots(plan: Plan) -> dict[int, int | None]:
-    """Each subquery root's number in `Plan.numbered()`, mapped to the subquery's id. The plan numbers each part in this order."""
-    roots: dict[int, int | None] = {}
-    count = 0
-
-    def visit(part: Plan) -> None:
-        nonlocal count
-        if part is not plan and part.nodes:
-            roots[count] = part.subquery_id
-        count += len(part.nodes)
-        for subquery in part.subqueries:
-            visit(subquery)
-
-    visit(plan)
-    return roots

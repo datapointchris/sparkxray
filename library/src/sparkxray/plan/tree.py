@@ -134,17 +134,38 @@ class Plan:
         the last node before them. The tables number `plan_nodes` this way.
         """
         numbered: list[NumberedNode] = []
-
-        def add(part: Plan, root_parent: int | None) -> None:
-            offset = len(numbered)
-            for node in part.nodes:
-                parent = root_parent if node.parent_id is None else node.parent_id + offset
+        for part in self.parts():
+            offset = part.first_number
+            for node in part.plan.nodes:
+                parent = part.host if node.parent_id is None else node.parent_id + offset
                 numbered.append(NumberedNode(node.node_id + offset, parent, tuple(child + offset for child in node.children), node))
-            for subquery in part.subqueries:
-                add(subquery, None if subquery.hosting_node_id is None else subquery.hosting_node_id + offset)
-
-        add(self, None)
         return tuple(numbered)
+
+    def parts(self) -> tuple[PlanPart, ...]:
+        """This plan and then each subquery, depth first, with where its nodes start in `numbered`."""
+        parts: list[PlanPart] = []
+        count = 0
+        pending: list[tuple[Plan, int | None]] = [(self, None)]
+        while pending:
+            plan, host = pending.pop()
+            parts.append(PlanPart(plan, count, host))
+            for subquery in reversed(plan.subqueries):
+                pending.append((subquery, None if subquery.hosting_node_id is None else subquery.hosting_node_id + count))
+            count += len(plan.nodes)
+        return tuple(parts)
+
+
+@dc.dataclass(frozen=True, slots=True)
+class PlanPart:
+    """A plan or one of its subqueries, by its place in the sequence `Plan.numbered` numbers.
+
+    Its nodes take the numbers from `first_number` on, and a subquery with no nodes takes none.
+    `host` is the number of the node hosting a subquery, and None for the main plan.
+    """
+
+    plan: Plan
+    first_number: int
+    host: int | None
 
 
 @dc.dataclass(frozen=True, slots=True)

@@ -551,29 +551,14 @@ def _plan_metrics(execution: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def _paired_nodes(text: Plan, graph: Plan) -> list[tuple[int, PlanNode]]:
     """Each text node's number in `text.numbered()` beside the graph node in its place, the main plan's first."""
-    text_parts, graph_parts = _numbered_parts(text), _numbered_parts(graph)
-    pairs = _paired_part(*text_parts[0], graph_parts[0][0])
+    text_parts, graph_parts = text.parts(), graph.parts()
+    pairs = _paired_part(text, 0, graph)
     if pairs is None:
         return []
     if len(text_parts) == len(graph_parts):
-        for (text_part, offset), (graph_part, _) in zip(text_parts[1:], graph_parts[1:], strict=True):
-            pairs.extend(_paired_part(text_part, offset, graph_part) or ())
+        for text_part, graph_part in zip(text_parts[1:], graph_parts[1:], strict=True):
+            pairs.extend(_paired_part(text_part.plan, text_part.first_number, graph_part.plan) or ())
     return pairs
-
-
-def _numbered_parts(plan: Plan) -> list[tuple[Plan, int]]:
-    """The plan and each subquery, depth first, with the number its first node takes, as `Plan.numbered` numbers them."""
-    parts: list[tuple[Plan, int]] = []
-
-    def add(part: Plan, offset: int) -> int:
-        parts.append((part, offset))
-        position = offset + len(part.nodes)
-        for subquery in part.subqueries:
-            position = add(subquery, position)
-        return position
-
-    add(plan, 0)
-    return parts
 
 
 def _paired_part(text: Plan, offset: int, graph: Plan) -> list[tuple[int, PlanNode]] | None:
