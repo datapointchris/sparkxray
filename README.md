@@ -164,6 +164,10 @@ dropped past its `spark.ui.retained*` limits. The manifest's `lacks` names each.
 which stages ran a plan node is then skipped, and so is `app.failed-jobs` where the server dropped
 part of the run.
 
+A 503 may only mean that the server was busy, so a rebuild after one is not final. Opening the
+address again asks for the log again, and downloads it once the server gives it. An open by app id
+reads what the cache holds and asks nothing.
+
 ```python
 log = EventLog.open('http://localhost:18080', app='spark-application-1729')
 log = EventLog.open('http://driver-host:4040')  # a running application, rebuilt afresh on every open

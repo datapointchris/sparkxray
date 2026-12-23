@@ -131,6 +131,12 @@ sparkxray rewrites the application's REST JSON as the listener events Spark woul
 with `JsonProtocol`'s field names and units, into one file. The one build then reads it, so no
 table has a second code path to drift from the first.
 
+A 404 or an empty zip is the server's word that it has no log, so that rebuild is kept as the
+finished attempt's copy. A 503 is not, because a busy or restarting server sends the same one. Nor
+is a zip that does not decode. A finished attempt rebuilt after either is kept under a key of its
+own, `unread-log-<version>`. The next open asks for the log again, downloads it where the server
+now gives it, and otherwise reads the kept rebuild.
+
 Three facts REST carries have no listener event to hold them. The rebuild writes each as an event
 of its own, which no Spark writes, and these are the one route a Spark-written log never takes:
 
@@ -143,9 +149,10 @@ A new REST field the tables need goes through one of these, or a new one beside 
 ```text
 GET <app>/logs ── zip with members ──→ unpack ──→ the files, as a local log
        │
-       └── empty zip, 404, 503 ──→ GET environment, allexecutors, jobs, stages, sql,
-                                       every started stage's taskList (paged 1000)
-                                   ──→ one JSONL of listener events ──→ the same build
+       └── empty zip, 404, a 503 after its retries, a broken zip
+              ──→ GET environment, allexecutors, jobs, stages, sql,
+                      every started stage's taskList (paged 1000)
+              ──→ one JSONL of listener events ──→ the same build
 ```
 
 REST carries less than the log. So the rebuild's manifest names, beside what Spark writes only
@@ -179,16 +186,16 @@ to name a node keep running and name none. The two Python UDF rules need only `p
 running too. Their evidence from `node_stages`, the stages that ran the UDF, those stages' share of
 task time and the Python workers' peak, comes back empty or null.
 
-A finished attempt's copy is keyed by its end time and last update, so it is fetched once. An
-incomplete attempt's download is keyed by its last update. A History Server dates that by the
-log's last write, so a run killed long ago is fetched once, and a growing log again as it grows.
-A driver UI dates a running attempt by its start. So a rebuild of a running attempt gets a fresh
-key on every open, and a live application is never read from the cache. No key holds sparkxray's
-version, so an upgrade rebuilds the tables from the cached copy and never fetches again. Downloads
-and rebuilds
-go under `logs/rest/<server hash>/<app>/<attempt>/<version>/`. One httpx2 client per open bounds
-how many requests run at once, and retries a connection error or a 5xx with backoff. It never
-retries a 404 or a 503 from `/logs`, which mean no log. `rest_client.py` holds the limits.
+A finished attempt's copy is keyed by its end time and last update, so it is fetched once, unless
+the server could not give its log. An incomplete attempt's download is keyed by its last update. A
+History Server dates that by the log's last write, so a run killed long ago is fetched once, and a
+growing log again as it grows. A driver UI dates a running attempt by its start. So a rebuild of a
+running attempt gets a fresh key on every open, and a live application is never read from the
+cache. No key holds sparkxray's version, so an upgrade rebuilds the tables from the cached copy
+and never fetches again. Downloads and rebuilds go under
+`logs/rest/<server hash>/<app>/<attempt>/<version>/`. One httpx2 client per open bounds how many
+requests run at once, and retries a connection error or a 5xx with backoff. `rest_client.py` holds
+the limits.
 
 ## The resolver finds a log by Spark's names, and confirms it by its first line
 

@@ -27,8 +27,6 @@ _TIMEOUT = httpx2.Timeout(60.0, connect=10.0)
 _RETRIES = 3
 _FIRST_BACKOFF_SECONDS = 1.0
 _CHUNK_BYTES = 1 << 20
-# What the logs endpoint answers when the server has no event log to give.
-_NO_LOG_STATUSES = frozenset({404, 503})
 
 _Item = TypeVar('_Item')
 _Result = TypeVar('_Result')
@@ -68,11 +66,12 @@ class RestClient:
                 hint='pass the address of a Spark History Server or driver UI',
             ) from error
 
-    def download(self, path: str, target: Path) -> bool:
-        """Stream what the server answers at `path` into `target`, and return True.
+    def download(self, path: str, target: Path) -> int:
+        """Stream what the server answers at `path` into `target`, and return the status it answered with.
 
-        Return False, writing nothing, where the server answers 404 or 503, as a server with no
-        event log for an application does.
+        That is 200, or with nothing written, 404 or a 503 that outlasted the retries. A History
+        Server answers 404 where it has no event log for an application, and 503 where it could
+        not read one. A server too busy to answer sends the same 503.
         """
         url = self.url(path)
 
@@ -86,11 +85,10 @@ class RestClient:
                         out.write(chunk)
                 return response
 
-        response = self._retried(url, attempt, retry_statuses=lambda status: status >= 500 and status not in _NO_LOG_STATUSES)
-        if response.status_code in _NO_LOG_STATUSES:
-            return False
-        _refuse_status(url, response)
-        return True
+        response = self._retried(url, attempt)
+        if response.status_code not in (404, 503):
+            _refuse_status(url, response)
+        return response.status_code
 
     def in_parallel(self, function: Callable[[_Item], _Result], items: Sequence[_Item]) -> list[_Result]:
         """`function` over `items` in order, `IN_FLIGHT` at a time."""
@@ -99,14 +97,8 @@ class RestClient:
         with ThreadPoolExecutor(max_workers=IN_FLIGHT) as pool:
             return list(pool.map(function, items))
 
-    def _retried(
-        self,
-        url: str,
-        attempt: Callable[[], httpx2.Response],
-        *,
-        retry_statuses: Callable[[int], bool] = lambda status: status >= 500,
-    ) -> httpx2.Response:
-        """The response of the first attempt that neither failed to connect nor answered a status to retry."""
+    def _retried(self, url: str, attempt: Callable[[], httpx2.Response]) -> httpx2.Response:
+        """The response of the first attempt that neither failed to connect nor answered a 5xx, or of the last."""
         backoff = _FIRST_BACKOFF_SECONDS
         for retry in range(_RETRIES + 1):
             try:
@@ -119,7 +111,7 @@ class RestClient:
                         hint='check that the server is running and reachable, through a tunnel where it needs one',
                     ) from error
             else:
-                if not retry_statuses(response.status_code) or retry == _RETRIES:
+                if response.status_code < 500 or retry == _RETRIES:
                     return response
             time.sleep(backoff)
             backoff *= 2

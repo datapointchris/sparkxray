@@ -10,13 +10,17 @@ A server's address is taken in three forms, each read as the API form
 
 With no attempt named, the newest attempt is read. The server's zip of that attempt's log files is
 downloaded first, and its files read as any log's are. A driver UI answers that request with an
-empty zip, and a History Server with 404 or 503 where it has no log. Then the attempt's REST JSON
-is rewritten as the log Spark would have written, which `events_from_rest` describes.
+empty zip, and a History Server with 404 where it has no log. Then the attempt's REST JSON is
+rewritten as the log Spark would have written, which `events_from_rest` describes.
 
 Everything lands under `<cache>/logs/rest/<server>/<app>/<attempt>/<version>/`. A finished
 attempt's version is its end time and the server's last update, so it is fetched once. A running
 attempt gets a fresh version on every read, so its copy is never reused. A version stays until it
 has gone a day unused, because a log opened before it was superseded still reads it.
+
+A 503 that outlasts its retries, or a zip that does not decode, does not say whether the server
+holds the log. The attempt is rebuilt then too, under `unread-log-<version>`. Every open while
+that stands asks for the log again, and reads the log's own copy once the server gives it.
 """
 
 from __future__ import annotations
@@ -28,11 +32,13 @@ import secrets
 import shutil
 import urllib.parse
 import zipfile
+import zlib
 from collections.abc import Sequence
 from pathlib import Path
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Literal
 
 from sparkxray.cache_directory import keep_first
 from sparkxray.cache_directory import partial_directory
@@ -172,17 +178,20 @@ class HistoryServerLocation:
             return target
         with partial_directory(target) as partial:
             files = partial / _FILES
-            files.mkdir()
-            archive = partial / 'logs.zip'
-            unpacked = client.download(f'{app_path}/logs', archive) and _unpacked(archive, files, client.url(f'{app_path}/logs'))
-            archive.unlink(missing_ok=True)
-            if not unpacked:
-                name = _safe(str(application['id'])) + ('' if finished else '.inprogress')
-                write_rebuilt_log(client, app_path, application, attempt, files / name)
+            served = _downloaded(client, f'{app_path}/logs', partial / 'logs.zip', files)
+            if served != 'log':
                 if not finished:
                     # A driver UI dates a running attempt by its start, so its rebuild is never reused.
                     target = directory / f'running-{secrets.token_hex(8)}'
-            (partial / _RECORD).write_text(json.dumps({'rest_rebuild': not unpacked}))
+                elif served == 'unread':
+                    # Kept apart from the attempt's own entry, so the next open finds none and asks for the log again.
+                    target = directory / f'unread-log-{version}'
+                    if (target / _RECORD).is_file():
+                        used(target)
+                        return target
+                name = _safe(str(application['id'])) + ('' if finished else '.inprogress')
+                write_rebuilt_log(client, app_path, application, attempt, files / name)
+            (partial / _RECORD).write_text(json.dumps({'rest_rebuild': served != 'log'}))
             keep_first(partial, target, _RECORD)
         return target
 
@@ -227,23 +236,41 @@ def _safe(name: str) -> str:
     return re.sub(r'[^A-Za-z0-9_-]', '_', name) or '_'
 
 
-def _unpacked(archive: Path, files: Path, url: str) -> bool:
-    """Unpack the server's zip of an attempt's log files into `files`. False where it holds no file or is no zip."""
+def _downloaded(client: RestClient, path: str, archive: Path, files: Path) -> Literal['log', 'none', 'unread']:
+    """Create `files` and unpack the attempt's log into it from the zip at `path`, which `archive` holds meanwhile.
+
+    'none' means the server has no log, by a 404 or an empty zip. 'unread' means a 503 or a zip
+    that does not decode, which leaves that open. `files` is empty in both cases.
+    """
+    files.mkdir()
+    status = client.download(path, archive)
+    if status != 200:
+        return 'none' if status == 404 else 'unread'
     try:
-        with zipfile.ZipFile(archive) as zipped:
-            members = [member for member in zipped.infolist() if not member.is_dir()]
-            for member in members:
-                parts = PurePosixPath(member.filename).parts
-                if not parts or member.filename.startswith('/') or '\\' in member.filename or any(part in ('.', '..') for part in parts):
-                    raise UnreachableServerError(
-                        f'{url} answered a zip holding {member.filename!r}, a path outside the log it was asked for', field='location'
-                    )
-                target = files.joinpath(*parts)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with zipped.open(member) as source, target.open('wb') as out:
-                    shutil.copyfileobj(source, out)
-    except zipfile.BadZipFile:
-        return False
+        return 'log' if _unpacked(archive, files, client.url(path)) else 'none'
+    except (zipfile.BadZipFile, zlib.error, EOFError):
+        # A member that fails partway leaves what came before it.
+        shutil.rmtree(files)
+        files.mkdir()
+        return 'unread'
+    finally:
+        archive.unlink()
+
+
+def _unpacked(archive: Path, files: Path, url: str) -> bool:
+    """Unpack the server's zip of an attempt's log files into `files`. False where it holds no file."""
+    with zipfile.ZipFile(archive) as zipped:
+        members = [member for member in zipped.infolist() if not member.is_dir()]
+        for member in members:
+            parts = PurePosixPath(member.filename).parts
+            if not parts or member.filename.startswith('/') or '\\' in member.filename or any(part in ('.', '..') for part in parts):
+                raise UnreachableServerError(
+                    f'{url} answered a zip holding {member.filename!r}, a path outside the log it was asked for', field='location'
+                )
+            target = files.joinpath(*parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zipped.open(member) as source, target.open('wb') as out:
+                shutil.copyfileobj(source, out)
     return bool(members)
 
 

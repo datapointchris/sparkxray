@@ -102,7 +102,7 @@ def test_a_history_server_s_log_reads_as_the_file_does(serves_logs: bool, tmp_pa
     log = FIXTURES / 'logs' / 'spark-3.5.9-stage-rules' / 'app-20261019220120-0000.zstd'
     recording = FIXTURES / 'history-server-rest' / 'spark-3.5.9-stage-rules' / 'app-20261019220120-0000.jsonl.zstd'
     from_file = EventLog.open(log, cache_dir=tmp_path / 'file')
-    with _history_server(recording, log, serves_logs=serves_logs) as address:
+    with _history_server(recording, [(200, _zipped(log)) if serves_logs else (404, b'')]) as (address, _):
         from_server = EventLog.open(f'{address}/history/app-20261019220120-0000/jobs/', cache_dir=tmp_path / 'server')
 
     loses = _REBUILD_LOSES if not serves_logs else {'application': {'log_source'}}
@@ -124,18 +124,47 @@ def test_a_history_server_s_log_reads_as_the_file_does(serves_logs: bool, tmp_pa
     }
 
 
-@contextlib.contextmanager
-def _history_server(recording: pathlib.Path, log: pathlib.Path, *, serves_logs: bool) -> Iterator[str]:
-    """A History Server answering what `recording` saved, and `log` zipped at `/logs` where it serves logs."""
-    answers = {answer['path']: (answer['status'], answer['body'].encode()) for answer in map(json.loads, plain_lines(recording))}
+@pytest.mark.parametrize('unread', [(503, b''), (200, b'PK')], ids=['unavailable', 'broken zip'])
+def test_a_log_the_server_could_not_give_once_is_read_by_a_later_open(
+    unread: tuple[int, bytes], tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr('sparkxray.ingest.rest_client._RETRIES', 0)
+    log = FIXTURES / 'logs' / 'spark-3.5.9-stage-rules' / 'app-20261019220120-0000.zstd'
+    recording = FIXTURES / 'history-server-rest' / 'spark-3.5.9-stage-rules' / 'app-20261019220120-0000.jsonl.zstd'
+    layouts, asked = [], []
+    with _history_server(recording, [unread, unread, (200, _zipped(log))]) as (address, requested):
+        for _ in range(3):
+            requested.clear()
+            layouts.append(EventLog.open(address, app='app-20261019220120-0000', cache_dir=tmp_path).manifest.layout)
+            asked.append(any(path.endswith('/environment') for path in requested))
+
+    assert layouts == ['rest_rebuild', 'rest_rebuild', 'single_file']
+    # The second open reads the first one's rebuild again.
+    assert asked == [True, False, False]
+
+
+def _zipped(log: pathlib.Path) -> bytes:
     zipped = io.BytesIO()
     with zipfile.ZipFile(zipped, 'w') as archive:
         archive.write(log, log.name)
+    return zipped.getvalue()
+
+
+@contextlib.contextmanager
+def _history_server(recording: pathlib.Path, log_answers: list[tuple[int, bytes]]) -> Iterator[tuple[str, list[str]]]:
+    """A History Server's address, and the paths asked of it.
+
+    It answers what `recording` saved, and `/logs` with each of `log_answers` in turn, then the last again.
+    """
+    answers = {answer['path']: (answer['status'], answer['body'].encode()) for answer in map(json.loads, plain_lines(recording))}
+    unsent = list(log_answers)
+    requested: list[str] = []
 
     class Replay(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:
+            requested.append(self.path)
             if self.path.endswith('/logs'):
-                status, body = (200, zipped.getvalue()) if serves_logs else (404, b'')
+                status, body = unsent.pop(0) if len(unsent) > 1 else unsent[0]
             else:
                 status, body = answers.get(self.path, (404, b''))
             self.send_response(status)
@@ -149,7 +178,7 @@ def _history_server(recording: pathlib.Path, log: pathlib.Path, *, serves_logs: 
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Replay)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        yield f'http://127.0.0.1:{server.server_address[1]}'
+        yield f'http://127.0.0.1:{server.server_address[1]}', requested
     finally:
         server.shutdown()
         server.server_close()
