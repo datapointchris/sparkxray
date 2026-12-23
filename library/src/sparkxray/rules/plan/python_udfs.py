@@ -34,22 +34,33 @@ ARROW_OPERATORS = frozenset(
     }
 )
 
-# The stages that ran the node, their share of every effective task's run time, and the Python workers' peak memory in them.
-_STAGES_SQL = """
-WITH running AS (SELECT DISTINCT stage_id FROM node_stages WHERE execution_id = $execution_id AND node_id = $node_id)
-SELECT
-  (SELECT list(stage_id ORDER BY stage_id) FROM running) AS stage_ids,
-  sum(executor_run_time_ms) FILTER (WHERE stage_id IN (SELECT stage_id FROM running)) / nullif(sum(executor_run_time_ms), 0) AS share,
-  max(peak_python_rss_bytes) FILTER (WHERE stage_id IN (SELECT stage_id FROM running)) AS peak_python_rss_bytes
-FROM tasks_effective
+# For every node of every execution: the stages that ran it, their share of every effective task's run
+# time, and the Python workers' peak memory in them. A node no stage ran has no row.
+_NODE_STAGES_SQL = """
+WITH running AS (
+  SELECT DISTINCT execution_id, node_id, stage_id FROM node_stages
+), stage_tasks AS (
+  SELECT stage_id, sum(executor_run_time_ms) AS run_time_ms, max(peak_python_rss_bytes) AS peak_python_rss_bytes
+  FROM tasks_effective GROUP BY stage_id
+), run AS (
+  SELECT nullif(sum(executor_run_time_ms), 0) AS run_time_ms FROM tasks_effective
+)
+SELECT running.execution_id, running.node_id, list(running.stage_id ORDER BY running.stage_id) AS stage_ids,
+  sum(stage_tasks.run_time_ms) / any_value(run.run_time_ms) AS share,
+  max(stage_tasks.peak_python_rss_bytes) AS peak_python_rss_bytes
+FROM running CROSS JOIN run LEFT JOIN stage_tasks USING (stage_id)
+GROUP BY running.execution_id, running.node_id
 """
 
 
 def _python_nodes(operators: frozenset[str]) -> Callable[[RuleContext], Iterator[dict[str, Any]]]:
     def check(context: RuleContext) -> Iterator[dict[str, Any]]:
-        for execution_id, _, numbered in counted_nodes(context):
-            if numbered.node.operator not in operators:
-                continue
+        found = [(execution_id, numbered) for execution_id, _, numbered in counted_nodes(context) if numbered.node.operator in operators]
+        stages: dict[tuple[int, int], tuple[tuple[int, ...], float | None, int | None]] = {}
+        if found and context.tables is not None:
+            for execution_id, node_id, stage_ids, share, peak in context.tables.query(_NODE_STAGES_SQL).fetchall():
+                stages[execution_id, node_id] = (tuple(stage_ids), share, peak)
+        for execution_id, numbered in found:
             metrics = context.metrics(execution_id, numbered.number)
             finding: dict[str, Any] = {
                 'sql_execution_id': execution_id,
@@ -62,13 +73,8 @@ def _python_nodes(operators: frozenset[str]) -> Callable[[RuleContext], Iterator
                 'returned_from_python_bytes': metric(metrics, 'data returned from Python workers'),
             }
             if context.tables is not None and execution_id is not None:
-                parameters = {'execution_id': execution_id, 'node_id': numbered.number}
-                stage_ids, share, peak = context.tables.query(_STAGES_SQL, parameters).fetchall()[0]
-                finding |= {
-                    'stage_ids': tuple(stage_ids or ()),
-                    'stage_run_time_share': share,
-                    'peak_python_rss_bytes': peak,
-                }
+                stage_ids, share, peak = stages.get((execution_id, numbered.number), ((), None, None))
+                finding |= {'stage_ids': stage_ids, 'stage_run_time_share': share, 'peak_python_rss_bytes': peak}
             yield finding
 
     return check
