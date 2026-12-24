@@ -49,6 +49,17 @@ _LIST_COLUMNS = (
     'gc_time_ms',
     'wasted_core_hours',
 )
+# The first named hides first, so a narrow terminal keeps the columns that say which stages took the time.
+_HIDDEN_ON_A_NARROW_TERMINAL = (
+    'gc_time_ms',
+    'disk_spilled_bytes',
+    'shuffle_write_bytes',
+    'status',
+    'shuffle_read_bytes',
+    'median_task_duration_ms',
+    'failed_task_count',
+    'wasted_core_hours',
+)
 
 
 @app.command('list', no_args_is_help=True)
@@ -64,6 +75,9 @@ def list_stages(log: LogArgument, sort: SortOption = None, limit: LimitOption = 
     `--json` and `stages show` add the in-memory bytes spilled, the core-hours available and
     used, and the parallelism ratio: the stage's partitions over the run's task slots, so one
     under 1 left slots idle.
+
+    A terminal too narrow for every column hides GC time first, then spill and shuffle, and
+    never the column `--sort` names. A note on stderr names each column it hid.
 
     Examples:
 
@@ -84,7 +98,8 @@ def list_stages(log: LogArgument, sort: SortOption = None, limit: LimitOption = 
     elif not rows:
         render.empty('stages', limit)
     else:
-        render.print_rows(rows, _LIST_COLUMNS)
+        hideable = tuple(column for column in _HIDDEN_ON_A_NARROW_TERMINAL if column != sort)
+        render.print_rows(rows, _LIST_COLUMNS, hidden_when_narrow=hideable)
         render.note(f'one in full: {shlex.join(["sparkxray", "stages", "show", log, str(rows.to_json()[0]["stage_id"])])}')
 
 

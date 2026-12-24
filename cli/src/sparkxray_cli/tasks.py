@@ -44,6 +44,18 @@ _LIST_COLUMNS = (
     'disk_spilled_bytes',
     'end_reason',
 )
+# The first named hides first, so a narrow terminal keeps the columns that say which tasks the stage waited on.
+_HIDDEN_ON_A_NARROW_TERMINAL = (
+    'stage_attempt',
+    'input_bytes',
+    'shuffle_write_bytes',
+    'attempt',
+    'executor_run_time_ms',
+    'partition_id',
+    'disk_spilled_bytes',
+    'shuffle_read_bytes',
+    'jvm_gc_time_ms',
+)
 
 
 @app.command('list', no_args_is_help=True)
@@ -58,6 +70,10 @@ def list_tasks(
 
     `--sort duration_ms -n 5` gives the five slowest. `--json` carries every column of the
     tasks table, and `tables query` reads them all.
+
+    A terminal too narrow for every column hides the stage attempt first, then input and
+    shuffle write, and never the column `--sort` names. A note on stderr names each column it
+    hid.
 
     Examples:
 
@@ -76,5 +92,6 @@ def list_tasks(
     elif not rows:
         render.empty(f'tasks in stage {stage}', limit)
     else:
-        render.print_rows(rows, _LIST_COLUMNS)
+        hideable = tuple(column for column in _HIDDEN_ON_A_NARROW_TERMINAL if column != sort)
+        render.print_rows(rows, _LIST_COLUMNS, hidden_when_narrow=hideable)
         render.note(f'every column: {shlex.join(["sparkxray", "tasks", "list", log, "--stage", str(stage), "--json"])}')
