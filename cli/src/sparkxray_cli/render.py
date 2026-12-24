@@ -110,9 +110,12 @@ def is_handle(column: str) -> bool:
     return column.endswith('_id')
 
 
-def print_rows(rows: Rows, columns: Sequence[str] | None = None, *, title: str | None = None) -> None:
+def print_rows(
+    rows: Rows, columns: Sequence[str] | None = None, *, title: str | None = None, hidden_when_narrow: Sequence[str] = ()
+) -> None:
     """Print rows as a table of the named columns, or of all of them."""
-    print_records(rows.to_json(), [column for column in (columns or rows.columns) if column in rows.columns], title=title)
+    shown = [column for column in (columns or rows.columns) if column in rows.columns]
+    print_records(rows.to_json(), shown, title=title, hidden_when_narrow=hidden_when_narrow)
 
 
 def print_records(
@@ -121,15 +124,20 @@ def print_records(
     *,
     title: str | None = None,
     numbers: Sequence[str] = (),
+    hidden_when_narrow: Sequence[str] = (),
 ) -> None:
     """Print mappings as a table of the named columns, numbers right-aligned, every row one line where the terminal is wide enough.
 
     A table wider than the terminal is laid out again. A number, a handle or a short one-word
     value then keeps its width, and only its header wraps, between words. The columns of longer
     text share the rest of the width, the widest giving up width first, and each of their cells
-    wraps inside its own column, so every value prints whole. Where that would leave a text
-    column under `_TEXT_FLOOR` characters, each record prints as its own block of field and value
-    instead, as psql's expanded display does.
+    wraps inside its own column, so every value prints whole.
+
+    Where a text column would get under `_TEXT_ROOM` characters, the table hides the columns
+    `hidden_when_narrow` names, the first named first, until each text column gets that room. A
+    note on stderr names each column it hid. Once nothing is left to hide, a text column may go
+    down to `_TEXT_FLOOR` characters. Under that, each record prints as its own block of field
+    and value instead, as psql's expanded display does.
 
     `numbers` names columns whose values are numbers already shown as text, as when each row's
     unit differs. They print as numbers do.
@@ -142,8 +150,10 @@ def print_records(
     kept = {column: _kept_width(column, cells[column], is_number=numeric[column]) for column in columns}
     if not records or _whole_width(columns, cells) <= stdout.width:
         print_table(_records_table(columns, cells, numeric, title))
-    elif _narrowest_width(columns, cells, kept) <= stdout.width:
-        print_table(_records_table(columns, cells, numeric, title, kept))
+    elif (shown := _shown_columns(columns, cells, kept, hidden_when_narrow, stdout.width)) is not None:
+        print_table(_records_table(shown, cells, numeric, title, kept))
+        if hidden := [column for column in columns if column not in shown]:
+            note(f'hidden to fit {stdout.width} columns: {", ".join(hidden)}; --json prints every column')
     else:
         if title:
             stdout.print(Text(title, style='bold'))
@@ -152,6 +162,9 @@ def print_records(
 
 # A one-word value up to this long keeps its width in a fitted table, as a status or a host does.
 _KEPT_WORD_LENGTH = 20
+# A list hides a column before it gives a text column fewer characters than this, so a long stage
+# name wraps onto two lines rather than seven.
+_TEXT_ROOM = 30
 # The fewest characters of a text column a fitted table shows, enough for a stage name's action.
 _TEXT_FLOOR = 12
 
@@ -243,11 +256,33 @@ def _whole_width(columns: Sequence[str], cells: Mapping[str, Sequence[Text]]) ->
     return _table_width([_widest([stdout.render_str(header(column)), *cells[column]]) for column in columns])
 
 
-def _narrowest_width(columns: Sequence[str], cells: Mapping[str, Sequence[Text]], kept: Mapping[str, int | None]) -> int:
-    """How wide the records' table prints with each text column held to `_TEXT_FLOOR` and every other at its kept width."""
-    limits = [_TEXT_FLOOR if width is None else width for width in (kept[column] for column in columns)]
-    widths = [_widest([Text(header(column)), *cells[column]]) for column in columns]
-    return _table_width([min(width, limit) for width, limit in zip(widths, limits, strict=True)])
+def _shown_columns(
+    columns: Sequence[str],
+    cells: Mapping[str, Sequence[Text]],
+    kept: Mapping[str, int | None],
+    hidden_when_narrow: Sequence[str],
+    width: int,
+) -> list[str] | None:
+    """The columns a fitted table `width` wide shows, or None where no table fits and each record prints as a block.
+
+    Every column shows where each text column gets `_TEXT_ROOM` characters. Otherwise the columns
+    `hidden_when_narrow` names hide, the first named first, until that holds. With all of them
+    hidden, the text columns may go down to `_TEXT_FLOOR`.
+    """
+    widest = {column: _widest([Text(header(column)), *cells[column]]) for column in columns}
+    shown = list(columns)
+    for hidden in (None, *(column for column in hidden_when_narrow if column in columns)):
+        if hidden is not None:
+            shown.remove(hidden)
+        if _narrowest_width(shown, widest, kept, text_limit=_TEXT_ROOM) <= width:
+            return shown
+    return shown if _narrowest_width(shown, widest, kept, text_limit=_TEXT_FLOOR) <= width else None
+
+
+def _narrowest_width(columns: Sequence[str], widest: Mapping[str, int], kept: Mapping[str, int | None], *, text_limit: int) -> int:
+    """How wide the records' table prints with each text column held to `text_limit` and every other at its kept width."""
+    limits = [text_limit if width is None else width for width in (kept[column] for column in columns)]
+    return _table_width([min(widest[column], limit) for column, limit in zip(columns, limits, strict=True)])
 
 
 def _table_width(widths: Sequence[int]) -> int:

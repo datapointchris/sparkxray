@@ -90,6 +90,15 @@ _LIST_COLUMNS = (
     'peak_memory_source',
     'remove_reason',
 )
+# The first named hides first, so a narrow terminal keeps the columns that say which executors idled, failed or left.
+_HIDDEN_ON_A_NARROW_TERMINAL = (
+    'peak_memory_source',
+    'executor_memory_bytes',
+    'core_count',
+    'lifetime_ms',
+    'task_count',
+    'peak_jvm_heap_bytes',
+)
 
 
 @app.command('list', no_args_is_help=True)
@@ -99,6 +108,9 @@ def list_executors(log: LogArgument, limit: LimitOption = None, as_json: JsonOpt
     The idle share is the part of an executor's core time, lifetime times cores, that no task held,
     each task holding spark.task.cpus cores. The peak heap's source says whether it came from
     per-stage executor metrics or only from task-end polls.
+
+    A terminal too narrow for every column hides the peak heap's source first, then memory,
+    cores, lifetime, task count and peak heap. A note on stderr names each column it hid.
 
     Examples:
 
@@ -115,7 +127,7 @@ def list_executors(log: LogArgument, limit: LimitOption = None, as_json: JsonOpt
     elif not rows:
         render.empty('executors', limit)
     else:
-        render.print_rows(rows, _LIST_COLUMNS)
+        render.print_rows(rows, _LIST_COLUMNS, hidden_when_narrow=_HIDDEN_ON_A_NARROW_TERMINAL)
         render.note(f'the run at other executor counts: {shlex.join(["sparkxray", "executors", "simulate", log])}')
 
 
