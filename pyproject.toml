@@ -64,6 +64,26 @@ ignore_missing_imports = true
 check_untyped_defs = true
 warn_return_any = false
 
+# Installed, and shipping no types.
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*", "pyarrow.*"]
+ignore_missing_imports = true
+
+# Installed, and shipping no types at its 2.8.0 floor. The Python 3.11 lowest-direct leg installs that floor.
+[[tool.mypy.overrides]]
+module = ["cramjam.*"]
+ignore_missing_imports = true
+
+# Never installed here: the Spark image that runs the fixture jobs provides them.
+[[tool.mypy.overrides]]
+module = ["pandas.*", "py4j.*", "pyspark.*"]
+ignore_missing_imports = true
+
+# Never installed here: each parse benchmark's inline script metadata installs its own.
+[[tool.mypy.overrides]]
+module = ["orjson.*", "polars.*"]
+ignore_missing_imports = true
+
 
 [tool.pyright]
 typeCheckingMode = "standard"
@@ -130,6 +150,7 @@ dev = [
     "pre-commit>=4.3.0",
     "pytest>=8.0.0",
     "ruff==0.17.1",
+    "types-jsonschema>=4.26.0.20261224",
 ]
 
 [tool.semantic_release]
