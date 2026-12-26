@@ -29,6 +29,7 @@ from sparkxray.rules.findings import Finding
 from sparkxray.rules.findings import FindingScope
 from sparkxray.rules.findings import evidence_json
 from sparkxray.rules.findings import write_findings_parquet
+from sparkxray.rules.rule import SCOPE_PARTS
 from sparkxray.rules.rule import SEVERITIES
 from sparkxray.rules.rule import SIGNALS
 from sparkxray.rules.rule import Rule
@@ -49,7 +50,7 @@ Thresholds = Mapping[str, Mapping[str, object]]
 _SCOPE_FIELDS = frozenset(field.name for field in dc.fields(FindingScope)) - {'app_id'}
 # Each rule scope whose findings are weighed by wall time, and whose wall time that is. A finding
 # about anything else keeps its rule's grade.
-WEIGHED_SCOPES: Mapping[str, str] = {'stage': 'stage', 'sql_execution': 'sql_execution', 'plan_node': 'sql_execution'}
+WEIGHED_SCOPES: Mapping[str, str] = {level: part for level, part in SCOPE_PARTS.items() if part is not None}
 # A scope under this share of the application's wall time drops a grade, and one over the other rises one.
 MINOR_WALL_SHARE = 0.05
 MAJOR_WALL_SHARE = 0.5
@@ -389,11 +390,12 @@ def _finding(rule: Rule, row: Mapping[str, Any], applied: Mapping[str, AppliedTh
     reason = values.pop('confidence_reason', None)
     scope = _scope({key: values.pop(key) for key in list(values) if key in _SCOPE_FIELDS}, given)
     evidence = {key: _evidence(rule, key, value) for key, value in values.items()}
-    share_level = WEIGHED_SCOPES.get(rule.scope, '')
-    share_id = {'stage': scope.stage_id, 'sql_execution': scope.sql_execution_id}.get(share_level)
-    share = None if share_id is None else given.shares.get((share_level, share_id))
-    if share is not None:
-        evidence[f'{share_level}_wall_share'] = share
+    part = scope.part(rule.scope)
+    share = None
+    if part is not None and part[1] is not None:
+        share = given.shares.get((part[0], part[1]))
+    if part is not None and share is not None:
+        evidence[f'{part[0]}_wall_share'] = share
     fields = {**scope.to_json(), **evidence_json(evidence)}
     try:
         title = _TITLE.format(rule.title, **fields)

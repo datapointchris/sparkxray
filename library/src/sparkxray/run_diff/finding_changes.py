@@ -24,6 +24,8 @@ from typing import Any
 
 from sparkxray.rules import Finding
 from sparkxray.rules import catalog
+from sparkxray.rules.rule import RunPart
+from sparkxray.rules.rule import ScopeLevel
 from sparkxray.run_diff.alignment import Alignment
 from sparkxray.run_diff.alignment import ExecutionMatch
 from sparkxray.run_diff.alignment import StageMatch
@@ -109,7 +111,7 @@ def finding_changes(
 
 def _finished_in_b(
     findings: Sequence[Finding],
-    scopes: Mapping[str, str],
+    scopes: Mapping[str, ScopeLevel],
     executions: Alignment[ExecutionMatch],
     stages: Alignment[StageMatch],
     *,
@@ -120,23 +122,27 @@ def _finished_in_b(
     stage_in_b = {pair.a['stage_id']: pair.b for pair in stages.paired}
     finished: dict[str, bool] = {}
     for finding in findings:
-        level = scopes.get(finding.rule_id)
-        if level in ('sql_execution', 'plan_node'):
-            partner = execution_in_b.get(finding.scope.sql_execution_id)
-        elif level == 'stage':
-            partner = stage_in_b.get(finding.scope.stage_id)
-        else:
+        part = _part(finding, scopes)
+        if part is None:
             finished[finding.finding_id] = b_ended
             continue
+        kind, part_id = part
+        partner = (execution_in_b if kind == 'sql_execution' else stage_in_b).get(part_id)
         finished[finding.finding_id] = partner is not None and bool(partner['finished'])
     return finished
+
+
+def _part(finding: Finding, scopes: Mapping[str, ScopeLevel]) -> tuple[RunPart, int | None] | None:
+    """The SQL execution or stage a finding is about. One whose rule is not registered is read as about the whole run."""
+    level = scopes.get(finding.rule_id)
+    return None if level is None else finding.scope.part(level)
 
 
 def _keys(
     findings: Sequence[Finding],
     side: str,
     facts: RunFacts,
-    scopes: Mapping[str, str],
+    scopes: Mapping[str, ScopeLevel],
     executions: Alignment[ExecutionMatch],
     stages: Alignment[StageMatch],
 ) -> dict[str, tuple[Hashable | None, Hashable | None]]:
@@ -151,12 +157,12 @@ def _keys(
     for finding in findings:
         scope = finding.scope
         level = scopes.get(finding.rule_id)
+        run_part = _part(finding, scopes)
         part: Hashable | None = ()
         label = None
-        if level in ('sql_execution', 'plan_node'):
-            part = execution_pair.get(scope.sql_execution_id)
-        elif level == 'stage':
-            part = stage_pair.get(scope.stage_id)
+        if run_part is not None:
+            kind, part_id = run_part
+            part = (execution_pair if kind == 'sql_execution' else stage_pair).get(part_id)
         if level == 'plan_node' and scope.sql_execution_id is not None and scope.plan_node_id is not None:
             label = facts.final_node_labels.get((scope.sql_execution_id, scope.plan_node_id)) or scope.plan_node_label
         if part is None:

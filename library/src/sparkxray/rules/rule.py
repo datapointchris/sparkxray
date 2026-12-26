@@ -41,6 +41,17 @@ SEVERITIES: tuple[Severity, ...] = ('info', 'low', 'medium', 'high', 'critical')
 # What one finding of a rule is about, which decides the ids its finding_id is built from.
 ScopeLevel = Literal['application', 'sql_execution', 'plan_node', 'stage', 'executor']
 SCOPE_LEVELS: tuple[ScopeLevel, ...] = ('application', 'sql_execution', 'plan_node', 'stage', 'executor')
+RunPart = Literal['sql_execution', 'stage']
+# The part of a run a finding at each level is about, which its share of the wall time weighs and a
+# run diff pairs it by. A plan node belongs to its SQL execution. The whole application and an
+# executor are no such part.
+SCOPE_PARTS: Mapping[ScopeLevel, RunPart | None] = {
+    'application': None,
+    'sql_execution': 'sql_execution',
+    'plan_node': 'sql_execution',
+    'stage': 'stage',
+    'executor': None,
+}
 ThresholdUnit = Literal['x', 'bytes', 'ms', 'count', 'rows', 'fraction']
 THRESHOLD_UNITS: tuple[ThresholdUnit, ...] = ('x', 'bytes', 'ms', 'count', 'rows', 'fraction')
 

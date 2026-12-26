@@ -14,6 +14,9 @@ from typing import Literal
 
 from sparkxray.cache_directory import written_whole
 from sparkxray.errors import InvalidRuleError
+from sparkxray.rules.rule import SCOPE_LEVELS
+from sparkxray.rules.rule import SCOPE_PARTS
+from sparkxray.rules.rule import RunPart
 from sparkxray.rules.rule import ScopeLevel
 from sparkxray.rules.rule import Severity
 from sparkxray.rules.rule import ThresholdUnit
@@ -79,7 +82,18 @@ class FindingScope:
             return node if self.sql_execution_id is None else f'e{self.sql_execution_id}{node}'
         if level == 'stage':
             return f's{_required(self.stage_id, "stage_id", level)}'
-        return f'x{_required(self.executor_id, "executor_id", level)}'
+        if level == 'executor':
+            return f'x{_required(self.executor_id, "executor_id", level)}'
+        raise _unknown_level(level)
+
+    def part(self, level: ScopeLevel) -> tuple[RunPart, int | None] | None:
+        """The SQL execution or stage a `level` finding is about, as its kind and id, or None for the application or an executor."""
+        if level not in SCOPE_PARTS:
+            raise _unknown_level(level)
+        kind = SCOPE_PARTS[level]
+        if kind is None:
+            return None
+        return kind, self.sql_execution_id if kind == 'sql_execution' else self.stage_id
 
     def describe(self) -> str:
         """The scope as a person reads it, widest part first: `SQL 0 › SortMergeJoin [k#2L], [k#10L], Inner › stage 4`.
@@ -244,3 +258,7 @@ def _required(value: int | str | None, name: str, level: ScopeLevel) -> int | st
     if value is None:
         raise InvalidRuleError(f'a {level} finding needs {name} in its scope', field='rule')
     return value
+
+
+def _unknown_level(level: str) -> InvalidRuleError:
+    return InvalidRuleError(f'{level!r} is not a scope level, which is one of {", ".join(SCOPE_LEVELS)}', field='rule')
