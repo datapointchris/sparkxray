@@ -194,8 +194,9 @@ running attempt gets a fresh key on every open, and a live application is never 
 cache. No key holds sparkxray's version, so an upgrade rebuilds the tables from the cached copy
 and never fetches again. Downloads and rebuilds go under
 `logs/rest/<server hash>/<app>/<attempt>/<version>/`. One httpx2 client per open bounds how many
-requests run at once, and retries a connection error, a 429 or a 5xx with backoff.
-`rest_client.py` holds the limits.
+requests run at once. It sends a request at most three times, again after a connection error, a
+429, a 502, a 503 or a 504. Between attempts it waits the server's `Retry-After`, or else a random
+fraction of 2^(n-1) seconds, never more than 20. `rest_client.py` holds the limits.
 
 ## The resolver finds a log by Spark's names, and confirms it by its first line
 
@@ -550,7 +551,7 @@ A refusal exits with its error's own status: 2 where the input was wrong, 3 wher
 act, and 4 where the same command may succeed later. So a location holding no log, or several,
 exits 2, and so does a driver log's location that names nothing. A log that does not decode, and a
 driver log Spark wrote as plain text, exit 3. A server that never answered, or answered 429 or 5xx
-on every retry, exits 4. One that answered 401, or with a page that is not the REST API, exits 3,
+on every attempt, exits 4. One that answered 401, or with a page that is not the REST API, exits 3,
 because the next run meets the same answer. `sparkxray schemas show errors` gives each code's
 status as `x-exit-code`, and the code says which input failed.
 

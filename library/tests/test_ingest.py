@@ -128,7 +128,7 @@ def test_a_history_server_s_log_reads_as_the_file_does(serves_logs: bool, tmp_pa
 def test_a_log_the_server_could_not_give_once_is_read_by_a_later_open(
     unread: tuple[int, bytes], tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr('sparkxray.ingest.rest_client._RETRIES', 0)
+    monkeypatch.setattr('sparkxray.ingest.rest_client._ATTEMPTS', 1)
     log = FIXTURES / 'logs' / 'spark-3.5.9-stage-rules' / 'app-20261019220120-0000.zstd'
     recording = FIXTURES / 'history-server-rest' / 'spark-3.5.9-stage-rules' / 'app-20261019220120-0000.jsonl.zstd'
     layouts, asked = [], []

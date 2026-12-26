@@ -1,13 +1,19 @@
 """Every request sparkxray sends a Spark History Server or driver UI, through one httpx2 client per ingest.
 
 httpx2 is imported here alone, and only when a log is read over REST. At most `IN_FLIGHT`
-requests run at once. A connection error, a 429 or a 5xx is retried 3 times, after 1 s, 2 s and
-4 s, because each may pass on its own. The client sends no credentials: a server behind authentication is reached through a tunnel
-the caller already runs, such as an SSH port-forward or `kubectl port-forward`.
+requests run at once. A request is sent at most 3 times. A connection error, a 429, a 502, a 503
+or a 504 is sent again, because each may pass on its own. Between attempts the client waits the
+server's Retry-After, or else a random fraction of 2^(n-1) seconds, and never more than 20 s. Any
+other answer is the server's, so it is never sent again. The client sends no credentials: a
+server behind authentication is reached through a tunnel the caller already runs, such as an SSH
+port-forward or `kubectl port-forward`.
 """
 
 from __future__ import annotations
 
+import datetime as dt
+import email.utils
+import random
 import time
 from collections.abc import Callable
 from collections.abc import Mapping
@@ -25,8 +31,10 @@ from sparkxray.errors import UnusableServerAnswerError
 
 IN_FLIGHT = 4
 _TIMEOUT = httpx2.Timeout(60.0, connect=10.0)
-_RETRIES = 3
-_FIRST_BACKOFF_SECONDS = 1.0
+_ATTEMPTS = 3
+# The statuses a busy or restarting server sends, so the same request may pass when sent again.
+_RETRIED_STATUSES = frozenset({429, 502, 503, 504})
+_WAIT_CAP_SECONDS = 20.0
 _CHUNK_BYTES = 1 << 20
 
 _Item = TypeVar('_Item')
@@ -99,28 +107,53 @@ class RestClient:
             return list(pool.map(function, items))
 
     def _retried(self, url: str, attempt: Callable[[], httpx2.Response]) -> httpx2.Response:
-        """The response of the first attempt that neither failed to connect nor answered a 429 or a 5xx, or of the last."""
-        backoff = _FIRST_BACKOFF_SECONDS
-        for retry in range(_RETRIES + 1):
+        """The response of the first attempt that neither failed to connect nor answered a retried status, or of the last."""
+        for number in range(1, _ATTEMPTS + 1):
+            response = None
             try:
                 response = attempt()
             except httpx2.TransportError as error:
-                if retry == _RETRIES:
+                if number == _ATTEMPTS:
                     raise UnreachableServerError(
-                        f'{url} did not answer after {_RETRIES} retries: {type(error).__name__}: {error}',
+                        f'{url} did not answer after {_attempts_text(number)}: {type(error).__name__}: {error}',
                         field='location',
                         hint='check that the server is running and reachable, through a tunnel where it needs one',
                     ) from error
             else:
-                if not _may_pass(response) or retry == _RETRIES:
+                if response.status_code not in _RETRIED_STATUSES or number == _ATTEMPTS:
                     return response
-            time.sleep(backoff)
-            backoff *= 2
-        raise AssertionError('unreachable: the last retry returns or raises')
+            time.sleep(_wait_seconds(number, response))
+        raise AssertionError('unreachable: the last attempt returns or raises')
 
 
-def _may_pass(response: httpx2.Response) -> bool:
-    """Whether the status is one a busy or restarting server sends, so the same request may succeed later."""
+def _wait_seconds(number: int, response: httpx2.Response | None) -> float:
+    """The pause after attempt `number`: the server's Retry-After, else up to 2^(number-1) seconds at random, capped."""
+    asked = _retry_after_seconds(response.headers.get('Retry-After', '')) if response is not None else None
+    if asked is not None:
+        return min(asked, _WAIT_CAP_SECONDS)
+    return min(random.uniform(0, 2 ** (number - 1)), _WAIT_CAP_SECONDS)
+
+
+def _retry_after_seconds(header: str) -> float | None:
+    """A Retry-After header as seconds, read as a count of seconds or as an HTTP date, or None where it is neither."""
+    header = header.strip()
+    if header.isdigit():
+        return float(header)
+    try:
+        at = email.utils.parsedate_to_datetime(header)
+    except (TypeError, ValueError):
+        return None
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=dt.UTC)
+    return max((at - dt.datetime.now(dt.UTC)).total_seconds(), 0.0)
+
+
+def _attempts_text(number: int) -> str:
+    return '1 attempt' if number == 1 else f'{number} attempts'
+
+
+def _no_answer(response: httpx2.Response) -> bool:
+    """Whether the status means no answer came: a 429 or any 5xx, of which only `_RETRIED_STATUSES` are sent again."""
     return response.status_code == 429 or response.status_code >= 500
 
 
@@ -128,9 +161,10 @@ def _refuse_status(url: str, response: httpx2.Response) -> None:
     if response.status_code < 400:
         return  # its body may be a stream already read to its end, so nothing below may quote it
     answer = f'{url} answered {response.status_code}: {response.text[:200]!r}'
-    if _may_pass(response):
+    if _no_answer(response):
+        attempts = _ATTEMPTS if response.status_code in _RETRIED_STATUSES else 1
         raise UnreachableServerError(
-            f'{answer}, after {_RETRIES} retries',
+            f'{answer}, after {_attempts_text(attempts)}',
             field='location',
             hint='run the same command again once the server is less busy or is fixed',
         )

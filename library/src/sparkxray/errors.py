@@ -120,7 +120,7 @@ class AppBesideNonServerError(SparkxrayError):
 class UnreachableServerError(SparkxrayError):
     code = 'E-REST-001'
     raised_when = (
-        'a History Server or driver UI did not answer, or answered 429 or 5xx, on every retry, so the same command may succeed later; '
+        'a History Server or driver UI did not answer, or answered 429 or 5xx, on every attempt, so the same command may succeed later; '
         'names the URL and the last error'
     )
     exit_code = 4
