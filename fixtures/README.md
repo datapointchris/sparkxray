@@ -86,6 +86,11 @@ expectation from the log itself. The `describe(...)` calls in `job/eventlog_job.
 stay silent. The cost-mode queries in `write_estimates` do the same, beside their text in
 `explain/`.
 
+`job/expectation.py` writes and reads the form, and every job, script and test calls it. It sits
+beside the jobs because only `job/` is mounted into their Spark container. `edit_events.py` and
+`write_lesson_examples.py` put that directory on their import path, and pytest's `pythonpath` does
+the same for the tests.
+
 `glue-5.0` runs two of the base job's queries under Glue's own defaults, which broadcast the
 1,000-row side. Its description still names `plan.smj-small-side`, so no test reads a plan firing
 from that log.

@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 import pyspark.sql.functions as sf
 import pyspark.sql.types as st
+from expectation import written
 from pyspark.sql import DataFrame
 from pyspark.sql import SparkSession
 
@@ -19,7 +20,7 @@ PADDING_BYTES = 1024 * 1024
 
 
 def describe(spark: SparkSession, fires: tuple[str, ...], silent: tuple[str, ...], what: str) -> None:
-    spark.sparkContext.setJobDescription(f'fires={",".join(fires)}; silent={",".join(silent)}; {what}')
+    spark.sparkContext.setJobDescription(written(fires, silent, what))
 
 
 def fact(spark: SparkSession) -> DataFrame:

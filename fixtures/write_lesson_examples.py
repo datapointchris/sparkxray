@@ -23,6 +23,10 @@ from sparkxray.rules import analyze_plan
 from sparkxray.rules import catalog
 
 FIXTURES = pathlib.Path(__file__).resolve().parent
+# The description format lives beside the jobs that write it, because only job/ reaches their container.
+sys.path.insert(0, str(FIXTURES / 'job'))
+import expectation  # noqa: E402
+
 OUTPUT = FIXTURES.parent / 'library' / 'src' / 'sparkxray' / 'rules' / 'lesson_examples.json'
 SOURCES = (
     'logs/spark-3.5.9/local-1792406949080.zstd',
@@ -39,14 +43,6 @@ SOURCES = (
     'explain/spark-4.2.0-plan-rules/cost-mode.json',
 )
 APPLICATION_PROPERTY = 'spark.sparkxray.fixture.application'
-
-
-def seeded_and_shown(description: str) -> tuple[set[str], str | None]:
-    """The rules a description seeds, then what it says it shows."""
-    if not description.startswith('fires='):
-        return set(), description or None
-    fires, _, shown = description.split('; ', 2)
-    return set(fires.removeprefix('fires=').split(',')) - {''}, shown
 
 
 def findings_of(source: str, cache_dir: pathlib.Path) -> list[tuple[Finding, str]]:
@@ -84,9 +80,9 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as cache_dir:
         for source in SOURCES:
             for finding, description in findings_of(source, pathlib.Path(cache_dir)):
-                seeds, shown = seeded_and_shown(description)
-                example = LessonExample.of_finding(finding, source, shown)
-                (seeded if finding.rule_id in seeds else incidental).setdefault(finding.rule_id, example)
+                expected = expectation.read(description)
+                example = LessonExample.of_finding(finding, source, expected.what or None)
+                (seeded if finding.rule_id in expected.fires else incidental).setdefault(finding.rule_id, example)
     examples = {**incidental, **seeded}
     rule_ids = [rule.rule_id for rule in catalog()]
     OUTPUT.write_text(json.dumps({rule_id: examples[rule_id].to_json() for rule_id in rule_ids if rule_id in examples}, indent=2) + '\n')

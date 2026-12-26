@@ -16,6 +16,7 @@ from collections.abc import Callable
 
 import pandas as pd
 import pyspark.sql.functions as sf
+from expectation import written
 from pyspark.sql import DataFrame
 from pyspark.sql import SparkSession
 from pyspark.sql.window import Window
@@ -26,7 +27,7 @@ PADDING_CHARACTERS = 1_000
 
 
 def describe(spark: SparkSession, fires: tuple[str, ...], silent: tuple[str, ...], what: str) -> str:
-    description = f'fires={",".join(fires)}; silent={",".join(silent)}; {what}'
+    description = written(fires, silent, what)
     spark.sparkContext.setJobDescription(description)
     return description
 

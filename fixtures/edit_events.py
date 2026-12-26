@@ -12,9 +12,14 @@ its own, for every event that names its host.
 
 import copy
 import json
+import pathlib
 import sys
 from collections.abc import Callable
 from typing import Any
+
+# The description format lives beside the jobs that write it, because only job/ reaches their container.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'job'))
+import expectation  # noqa: E402
 
 APPLICATION_PROPERTY = 'spark.sparkxray.fixture.application'
 GIB = 1 << 30
@@ -26,13 +31,6 @@ Event = dict[str, Any]
 
 def kind(event: Event) -> str:
     return event['Event'].rsplit('.', 1)[-1]
-
-
-def fires(description: str) -> set[str]:
-    """The rules a `fires=<ids>; silent=<ids>; <what it does>` description seeds."""
-    if not description.startswith('fires='):
-        return set()
-    return set(description.split('; ', 1)[0].removeprefix('fires=').split(',')) - {''}
 
 
 def succeeded(events: list[Event], stage_ids: set[int]) -> list[Event]:
@@ -211,10 +209,10 @@ def main() -> None:
     seeded: dict[str, set[int]] = {}
     for event in events:
         if kind(event) == 'SparkListenerJobStart':
-            for rule_id in fires(event['Properties'].get('spark.job.description', '')) & set(STAGE_EDITS):
+            for rule_id in expectation.read(event['Properties'].get('spark.job.description', '')).fires & set(STAGE_EDITS):
                 seeded.setdefault(rule_id, set()).update(event['Stage IDs'])
     environment = next(event for event in events if kind(event) == 'SparkListenerEnvironmentUpdate')
-    run_seeds = fires(environment['Spark Properties'].get(APPLICATION_PROPERTY, '')) & set(RUN_EDITS)
+    run_seeds = expectation.read(environment['Spark Properties'].get(APPLICATION_PROPERTY, '')).fires & set(RUN_EDITS)
     unseeded = sorted((set(STAGE_EDITS) - set(seeded)) | (set(RUN_EDITS) - run_seeds))
     if unseeded:
         sys.exit(f"edit_events.py: no job or run property names {', '.join(unseeded)}, so the log is not the edited-events job's")

@@ -16,11 +16,11 @@ from collections.abc import Callable
 from collections.abc import Iterable
 
 import pyspark.sql.functions as sf
+from expectation import written
 from pyspark.sql import SparkSession
 from stage_rules_job import APPLICATION_PROPERTY
 from stage_rules_job import EXECUTORS
 from stage_rules_job import describe
-from stage_rules_job import expectation
 from stage_rules_job import noop
 from stage_rules_job import wait_for_executors
 
@@ -119,7 +119,7 @@ SEEDS: tuple[Callable[[SparkSession], None], ...] = (
     oversized_shuffle_reads,
 )
 
-APPLICATION = expectation(
+APPLICATION = written(
     ('executor.memory-under', 'executor.driver-memory-under', 'config.shuffle-partitions-too-few'),
     ('executor.memory-over', 'config.event-log-incomplete'),
     "the whole run; the edit raises executor 0's heap peak, and the driver's, to 97% of 1 GiB",

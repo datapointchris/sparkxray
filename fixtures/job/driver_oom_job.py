@@ -8,10 +8,11 @@ the `spark.sparkxray.fixture.application` property, as `fires=<ids>; silent=<ids
 """
 
 import pyspark.sql.functions as sf
+from expectation import written
 from pyspark.sql import SparkSession
 
 APPLICATION_PROPERTY = 'spark.sparkxray.fixture.application'
-APPLICATION = 'fires=app.driver-oom; silent=; a collect larger than the driver heap, which the event log records as a success'
+APPLICATION = written(('app.driver-oom',), (), 'a collect larger than the driver heap, which the event log records as a success')
 # 20M rows of a long and a 64-character string are about 1.6 GiB as Java objects, past a 512 MiB heap.
 ROWS = 20_000_000
 PADDING_CHARACTERS = 64

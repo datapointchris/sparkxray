@@ -4,6 +4,7 @@ import dataclasses as dc
 import json
 import pathlib
 
+import expectation
 import jsonschema
 import pytest
 from fixture_logs import FIXTURES
@@ -21,16 +22,6 @@ FINDINGS_SCHEMA = jsonschema.Draft202012Validator(schema_document('findings'))
 
 
 APPLICATION_PROPERTY = 'spark.sparkxray.fixture.application'
-
-
-def _expected(description: str) -> tuple[set[str], set[str]]:
-    """The rules a fixture description says fire and stay silent, from `fires=a,b; silent=c; what it does`."""
-    if not description.startswith('fires='):
-        return set(), set()
-    fires, silent, _ = description.split('; ', 2)
-    return {rule for rule in fires.removeprefix('fires=').split(',') if rule}, {
-        rule for rule in silent.removeprefix('silent=').split(',') if rule
-    }
 
 
 def _firings(path: pathlib.Path, cache_dir: pathlib.Path) -> tuple[dict[str, set[str]], str, set[str], list[Finding]]:
@@ -73,9 +64,9 @@ def _misfired(description: str, fired: set[str], families: tuple[str, ...]) -> t
 
     A rule fired unwanted where the description lists it silent, or where it is of one of `families` and not listed.
     """
-    fires, silent = _expected(description)
-    unwanted = (fired & silent) | {rule for rule in fired - fires if rule.startswith(families)}
-    return sorted(fires - fired), sorted(unwanted)
+    expected = expectation.read(description)
+    unwanted = (fired & expected.silent) | {rule for rule in fired - expected.fires if rule.startswith(families)}
+    return sorted(expected.fires - fired), sorted(unwanted)
 
 
 # Each source holds every rule of the families beside it to its descriptions' lists, and every

@@ -17,6 +17,7 @@ from collections.abc import Callable
 from collections.abc import Iterable
 
 import pyspark.sql.functions as sf
+from expectation import written
 from py4j.protocol import Py4JJavaError
 from pyspark import TaskContext
 from pyspark.errors import PythonException
@@ -41,12 +42,8 @@ DRIVER_GAP_SECONDS = 75
 SMALL_JOBS = 60
 
 
-def expectation(fires: tuple[str, ...], silent: tuple[str, ...], what: str) -> str:
-    return f'fires={",".join(fires)}; silent={",".join(silent)}; {what}'
-
-
 def describe(spark: SparkSession, fires: tuple[str, ...], silent: tuple[str, ...], what: str) -> None:
-    spark.sparkContext.setJobDescription(expectation(fires, silent, what))
+    spark.sparkContext.setJobDescription(written(fires, silent, what))
 
 
 def noop(frame: DataFrame) -> None:
@@ -202,7 +199,7 @@ SEEDS: tuple[Callable[[SparkSession], None], ...] = (
     many_small_jobs,
 )
 
-APPLICATION = expectation(
+APPLICATION = written(
     ('executor.lost', 'executor.idle-cores', 'app.driver-gaps', 'app.many-small-jobs', 'app.failed-jobs', 'config.aqe-off'),
     ('config.event-log-incomplete', 'config.shuffle-partitions-too-few'),
     'the whole run',
