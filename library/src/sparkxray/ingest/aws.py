@@ -100,13 +100,21 @@ class CloudWatch:
     def metric_data(
         self, queries: Sequence[Mapping[str, Any]], start: dt.datetime, end: dt.datetime, resource: str
     ) -> Iterator[dict[str, Any]]:
-        """Each query's results over `[start, end)`, oldest first, as GetMetricData describes them. One query's results may span pages."""
+        """Each query's results over `[start, end)`, oldest first, as GetMetricData describes them. One query's results may span pages.
+
+        CloudWatch answers 200 and marks a query it could not read in the result's own StatusCode.
+        Forbidden raises EnrichmentDeniedError, as a 403 does, and InternalError raises the
+        ClientError a 5xx raises. Each names the metric and carries CloudWatch's messages.
+        """
+        names = {str(query['Id']): str(query.get('MetricStat', {}).get('Metric', {}).get('MetricName', query['Id'])) for query in queries}
         pages = self._client.get_paginator('get_metric_data').paginate(
             MetricDataQueries=list(queries), StartTime=start, EndTime=end, ScanBy='TimestampAscending'
         )
         with _read_translated('cloudwatch:GetMetricData', resource):
             for page in pages:
-                yield from page.get('MetricDataResults', [])
+                for result in page.get('MetricDataResults', []):
+                    _refuse_unread(result, names, resource)
+                    yield result
 
 
 class CloudWatchLogs:
@@ -133,6 +141,22 @@ class CloudWatchLogs:
                 if page.get('nextForwardToken') in (None, token):
                     return events
                 token = page['nextForwardToken']
+
+
+def _refuse_unread(result: Mapping[str, Any], names: Mapping[str, str], resource: str) -> None:
+    """Raise where CloudWatch marked one GetMetricData result as unread, so its datapoints are never taken as the whole series."""
+    status = result.get('StatusCode')
+    if status not in ('Forbidden', 'InternalError'):
+        return
+    metric = names.get(str(result.get('Id')), str(result.get('Id')))
+    said = '; '.join(str(message.get('Value') or message.get('Code')) for message in result.get('Messages', [])) or 'no message'
+    if status == 'Forbidden':
+        raise EnrichmentDeniedError(
+            f'AWS denied cloudwatch:GetMetricData on {metric} in {resource}: Forbidden: {said}', hint='aws sts get-caller-identity'
+        )
+    raise botocore.exceptions.ClientError(
+        {'Error': {'Code': 'InternalError', 'Message': f'CloudWatch could not read {metric} in {resource}: {said}'}}, 'GetMetricData'
+    )
 
 
 def _read_client(service: str, profile: str | None, region: str | None) -> Any:

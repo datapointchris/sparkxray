@@ -413,7 +413,10 @@ before its end reads to its last event. A log that records no application start 
 it reads none and carries the `E-ENRICH-003` warning. Counts are read as their Sum, as AWS's
 reference lists. Throughput gauges, those with a `Source` or `Sink`, are running totals, so they
 are read as their Maximum, as AWS's Grafana dashboard reads them. Any other gauge is read as its
-Average.
+Average. GetMetricData answers 200 and marks a metric it could not read in that result's
+`StatusCode`. A result marked `Forbidden` stops the enrichment with `E-ENRICH-001`, as a 403
+does. One marked `InternalError` stops it with the error a 5xx raises. Both name the metric and
+carry CloudWatch's message, and the earlier `glue_metrics` stays in place.
 CloudWatch stamps a period with its start, so a datapoint covers `period_start_epoch_ms` to
 `period_start_epoch_ms + period_ms`. A rule matches a datapoint to a stage where the two overlap.
 

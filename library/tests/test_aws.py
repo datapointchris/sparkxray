@@ -6,10 +6,13 @@ from collections.abc import Iterator
 
 import boto3
 import pytest
+from botocore.exceptions import ClientError
+from botocore.stub import Stubber
 from fixture_logs import FIXTURES
 from sparkxray.enrichment import GlueRun
 from sparkxray.errors import NoGlueMetricsError
 from sparkxray.ingest import EventLog
+from sparkxray.ingest.aws import CloudWatch
 from sparkxray.tables.registry import RUN_SPAN_SQL
 
 moto = pytest.importorskip('moto', reason='moto is in the dev group, which the unlocked library install leaves out')
@@ -90,6 +93,41 @@ def test_a_glue_run_s_metrics_and_insights_join_the_log(tmp_path: pathlib.Path) 
         ('glue.driver.workerUtilization', 'Average', 0.25)
     ]
     assert log.tables.query('SELECT message FROM glue_insights').fetchall() == [('Failure Reason: out of memory',)]
+
+
+def test_a_metric_result_cloudwatch_could_not_read_raises_rather_than_reading_as_empty() -> None:
+    cloudwatch = CloudWatch()
+    query = {
+        'Id': 'm0',
+        'MetricStat': {
+            'Metric': {'Namespace': 'Glue', 'MetricName': 'glue.driver.workerUtilization', 'Dimensions': []},
+            'Period': 60,
+            'Stat': 'Average',
+        },
+        'ReturnData': True,
+    }
+    start = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+    with Stubber(cloudwatch._client) as stub:
+        stub.add_response(
+            'get_metric_data',
+            {
+                'MetricDataResults': [
+                    {
+                        'Id': 'm0',
+                        'Timestamps': [],
+                        'Values': [],
+                        'StatusCode': 'InternalError',
+                        'Messages': [{'Code': 'InternalError', 'Value': 'Internal error while reading the metric'}],
+                    }
+                ]
+            },
+        )
+        with pytest.raises(ClientError) as raised:
+            list(cloudwatch.metric_data([query], start, start + dt.timedelta(hours=1), 'Glue metrics of a run'))
+
+    assert raised.value.operation_name == 'GetMetricData'
+    assert raised.value.response['Error']['Code'] == 'InternalError'
+    assert 'Internal error while reading the metric' in raised.value.response['Error']['Message']
 
 
 def test_a_glue_run_cloudwatch_lists_no_metric_for_warns_and_writes_no_rows(tmp_path: pathlib.Path) -> None:
