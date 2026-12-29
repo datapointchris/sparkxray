@@ -38,6 +38,15 @@ select = [
 ignore = [
     "SIM108",  # ternary operator — often less readable
 ]
+# Every AWS call goes through sparkxray/ingest/aws.py, and every request to a
+# Spark server through sparkxray/ingest/rest_client.py. banned-api below refuses
+# the client libraries anywhere else. The files allowed them are named, each by itself.
+extend-select = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"boto3".msg = "Call AWS through sparkxray.ingest.aws."
+"botocore".msg = "Call AWS through sparkxray.ingest.aws."
+"httpx2".msg = "Ask a Spark server through sparkxray.ingest.rest_client."
 
 [tool.ruff.lint.isort]
 force-single-line = true
@@ -56,6 +65,11 @@ sqlalchemy = "sa"
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
+# The two doors.
+"library/src/sparkxray/ingest/aws.py" = ["TID251"]
+"library/src/sparkxray/ingest/rest_client.py" = ["TID251"]
+# The test that seeds moto's stand-ins with boto3 and stubs answers with botocore, to drive the AWS door.
+"library/tests/test_aws.py" = ["TID251"]
 
 
 [tool.mypy]

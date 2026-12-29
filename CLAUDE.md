@@ -123,13 +123,14 @@ by hand, when a manifest field or a table is removed or changes meaning.
 DuckDB never reads a URL. Ingest copies S3 objects into the cache with boto3 first, because
 DuckDB's `httpfs` extension downloads itself at first use and locked-down networks block that.
 boto3 is imported only in `sparkxray/ingest/aws.py`, and every AWS call goes through it: S3,
-CloudWatch and CloudWatch Logs. `library/tests/test_aws.py` reads an S3 log and enriches a Glue
+CloudWatch and CloudWatch Logs. ruff's TID251 refuses boto3 and botocore in any other file but
+`library/tests/test_aws.py`, each exception named in the root `pyproject.toml`. That test reads an S3 log and enriches a Glue
 run against moto's stand-in for each, from the dev group. The unlocked Python 3.11 legs install
 no moto, so they skip it. A real endpoint or another stand-in is named by `AWS_ENDPOINT_URL_S3`,
 `AWS_ENDPOINT_URL_CLOUDWATCH` or `AWS_ENDPOINT_URL_CLOUDWATCH_LOGS`.
 Nothing is ever written to AWS. httpx2 is
 imported only in `sparkxray/ingest/rest_client.py`, and every request to a Spark server goes
-through it. A server is verified against a History Server started in the `apache/spark` image, or
+through it. ruff's TID251 refuses httpx2 anywhere else. A server is verified against a History Server started in the `apache/spark` image, or
 against the answers `fixtures/record_history_server_rest.py` saved from one.
 
 ## Releases come from conventional commits on main
