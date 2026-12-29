@@ -10,6 +10,8 @@ from sparkxray.enrichment import GlueRun
 from sparkxray.rules import Severity
 from sparkxray.run_diff import RunDiff
 from sparkxray.run_diff import diff_logs
+from sparkxray.run_diff.metric_deltas import NOTABLE_FLOORS
+from sparkxray.run_diff.metric_deltas import NOTABLE_SHARE
 from sparkxray.summaries import application_detail
 from sparkxray.tables.cached_logs import CachedLog
 from sparkxray.tables.cached_logs import cached_logs
@@ -151,7 +153,9 @@ def ingest(
 
 @app.command('list')
 def list_logs(limit: LimitOption = None, as_json: JsonOption = False) -> None:
-    """List the logs the cache under $XDG_CACHE_HOME/sparkxray/ holds tables for, newest first, each by the app id that opens it.
+    """List the logs the cache holds tables for, newest first, each by the app id that opens it.
+
+    `--json` gives each log's tables_path, the directory in the cache that holds its tables.
 
     Examples:
 
@@ -211,7 +215,43 @@ def show(log: LogArgument, as_json: JsonOption = False) -> None:
     render.note(f'what slowed it: sparkxray findings list {ingest_manifest.app_id}')
 
 
-@app.command('diff', no_args_is_help=True)
+_NOTABLE_SHARE_SHOWN = f'{NOTABLE_SHARE:.0%}'
+_NOTABLE_FLOORS_SHOWN = [f'{render.shown_in(unit, floor)} in {unit}' for unit, floor in NOTABLE_FLOORS.items()]
+
+DIFF_HELP = f"""Compare LOG_B with LOG_A: what got slower or faster, which settings differ, which findings and exceptions are new.
+
+Ids shift between runs, so no pair is made by id. SQL executions pair by their description
+and the plan before AQE changed it, then by weaker keys where those leave one unpaired. A stage
+pairs by the plan nodes it ran, and a stage of no SQL execution by name, its call site in the
+code. Each pair says how it was made. Both runs are analyzed at the same thresholds. An
+exception LOG_B shares with a run that succeeded, LOG_A or a `--baseline`, is routine.
+
+The view prints each metric that moved by at least {_NOTABLE_SHARE_SHOWN} and by its unit's floor.
+The floors are {', '.join(_NOTABLE_FLOORS_SHOWN[:-1])} and {_NOTABLE_FLOORS_SHOWN[-1]}.
+Any other metric's floor is the {_NOTABLE_SHARE_SHOWN} alone. The view counts the rest, and
+`--json` carries every row.
+
+Exits 0 when it ran, whatever changed, and 2 on a usage error or when a location holds no log.
+Exits 3 when `--fail-on` is given and LOG_B has a finding at or above it that is new or was
+below it in LOG_A, or when a log could not be read. Exits 4 when the server a log is on did not
+answer, so the same command may succeed later.
+
+Examples:
+
+```text
+# why the slow run took longer than the good one
+sparkxray logs diff ./good.zstd ./slow.zstd
+# a CI step that fails on a new high finding
+sparkxray logs diff ./good.zstd ./slow.zstd --fail-on high
+# leave out settings that differ every run
+sparkxray logs diff ./good.zstd ./slow.zstd --ignore-config 'spark.app.*'
+# every pair, setting and finding, for a program
+sparkxray logs diff ./good.zstd ./slow.zstd --json
+```
+"""
+
+
+@app.command('diff', no_args_is_help=True, help=DIFF_HELP)
 def diff(
     log_a: Annotated[str, typer.Argument(metavar='LOG_A', help=f'The reference run, usually the good or older one. {LOG_HELP}')],
     log_b: Annotated[str, typer.Argument(metavar='LOG_B', help=f'The run to explain. {LOG_HELP}')],
@@ -248,36 +288,6 @@ def diff(
     ] = None,
     as_json: JsonOption = False,
 ) -> None:
-    """Compare LOG_B with LOG_A: what got slower or faster, which settings differ, which findings and exceptions are new.
-
-    Ids shift between runs, so no pair is made by id. SQL executions pair by their description
-    and the plan before AQE changed it, then by weaker keys where those leave one unpaired. A stage
-    pairs by the plan nodes it ran, and a stage of no SQL execution by name, its call site in the
-    code. Each pair says how it was made. Both runs are analyzed at the same thresholds. An
-    exception LOG_B shares with a run that succeeded, LOG_A or a `--baseline`, is routine.
-
-    The view prints each metric that moved by at least 10% and by its floor: 5 s for a time,
-    64 MiB for a size, and 1 for a ratio. Any other metric's floor is the 10% alone. The view
-    counts the rest, and `--json` carries every row.
-
-    Exits 0 when it ran, whatever changed, and 2 on a usage error or when a location holds no log.
-    Exits 3 when `--fail-on` is given and LOG_B has a finding at or above it that is new or was
-    below it in LOG_A, or when a log could not be read. Exits 4 when the server a log is on did not
-    answer, so the same command may succeed later.
-
-    Examples:
-
-    ```text
-    # why the slow run took longer than the good one
-    sparkxray logs diff ./good.zstd ./slow.zstd
-    # a CI step that fails on a new high finding
-    sparkxray logs diff ./good.zstd ./slow.zstd --fail-on high
-    # leave out settings that differ every run
-    sparkxray logs diff ./good.zstd ./slow.zstd --ignore-config 'spark.app.*'
-    # every pair, setting and finding, for a program
-    sparkxray logs diff ./good.zstd ./slow.zstd --json
-    ```
-    """
     opened_a, opened_b = open_log(log_a), open_log(log_b)
     opened_baselines = [open_log(location) for location in baseline or ()]
     for opened in (opened_a, opened_b, *opened_baselines):
@@ -323,7 +333,9 @@ def _print_diff(compared: RunDiff) -> None:
         if metric.notable
     ]
     if moved:
-        render.print_metric_changes(moved, title='What moved by at least 10% and by at least its floor (logs diff --help gives each floor)')
+        render.print_metric_changes(
+            moved, title=f'What moved by at least {_NOTABLE_SHARE_SHOWN} and by at least its floor (logs diff --help gives each floor)'
+        )
     render.print_list(
         'Last plans that differ',
         [

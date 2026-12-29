@@ -6,6 +6,7 @@ import shlex
 from typing import Annotated
 
 import typer
+from sparkxray.simulation import DEFAULT_EXECUTOR_PERCENTS
 from sparkxray.simulation import MODEL_LIMITS
 from sparkxray.simulation import Simulation
 from sparkxray.simulation import simulate
@@ -141,7 +142,7 @@ def simulate_executors(
             metavar='COUNTS',
             parser=executor_counts,
             help='The executor counts to estimate, a range as 2..64 or a list as 4,8,16. '
-            'By default 10% to 500% of the most the run had alive at once.',
+            f'By default {min(DEFAULT_EXECUTOR_PERCENTS)}% to {max(DEFAULT_EXECUTOR_PERCENTS)}% of the most the run had alive at once.',
             show_default=False,
         ),
     ] = None,

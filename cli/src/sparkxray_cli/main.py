@@ -162,9 +162,9 @@ def main(
     `--fail-on` moves the bar.
 
     `LOG` is a log file or directory, an `s3://` URI, a History Server's or driver UI's `http(s)://`
-    address, or the app id of a log already read. The first command on a log reads it into the cache
-    under `$XDG_CACHE_HOME/sparkxray/`, and every later one opens the cache. Deleting that directory
-    empties it.
+    address, or the app id of a log already read. The first command on a log reads it into the cache,
+    and every later one opens the cache. `logs list --json` gives where each log's tables are, as
+    its tables_path.
 
     A table names each column as `--json` does, with spaces for underscores. It prints each value in
     the unit that reads best, as `8 s` under `wall ms`, and `--json` prints the raw number in the
