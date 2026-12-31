@@ -20,6 +20,7 @@ from typing import TypeVar
 
 from sparkxray.cache_directory import cache_root
 from sparkxray.cache_directory import installed_version
+from sparkxray.cache_directory import keep_owner_only
 from sparkxray.cache_directory import remove_superseded
 from sparkxray.cache_directory import used
 from sparkxray.cache_directory import written_whole
@@ -131,6 +132,8 @@ class EventLog:
         """
         text = os.fspath(location)
         cache = cache_root(cache_dir)
+        if cache_dir is None:
+            keep_owner_only(cache)  # a cache_dir the caller chose keeps the mode the caller gave it
         if app is None and _may_be_app_id(text):
             from sparkxray.tables.cached_logs import cached_ingest  # DuckDB is imported only when an app id is opened
 

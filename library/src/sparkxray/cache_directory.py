@@ -30,6 +30,16 @@ def cache_root(cache_dir: str | os.PathLike[str] | None = None) -> Path:
     return base / 'sparkxray'
 
 
+def keep_owner_only(root: Path) -> None:
+    """Create the default cache root readable by its owner alone, and narrow an existing one to that.
+
+    The cache holds copies of event logs and S3 objects that their source keeps private. A root
+    only its owner can enter keeps every entry beneath it private too, whatever the umask gave them.
+    """
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    root.chmod(0o700)
+
+
 def installed_version() -> str:
     """The installed sparkxray version, which every key for what sparkxray decodes or builds holds.
 

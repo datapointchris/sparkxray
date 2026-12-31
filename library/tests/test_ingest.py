@@ -73,6 +73,17 @@ def test_every_codec_decodes_to_the_lines_spark_wrote(codec: str, variant: str, 
     assert list(opened.lines()) == expected
 
 
+def test_the_default_cache_root_is_left_readable_by_its_owner_alone(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / 'sparkxray'
+    root.mkdir(mode=0o755)
+    root.chmod(0o755)
+    monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path))
+
+    EventLog.open(_log('spark-4.2.0'))
+
+    assert root.stat().st_mode & 0o777 == 0o700
+
+
 def test_an_app_id_read_while_spark_wrote_the_log_opens_the_log_spark_finished_and_renamed(tmp_path: pathlib.Path) -> None:
     lines = plain_lines(FIXTURES / 'logs' / 'spark-3.5.9' / 'local-1792406949080.zstd')
     running = tmp_path / 'spark-events' / 'local-1792406949080.inprogress'
